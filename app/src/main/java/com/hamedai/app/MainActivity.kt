@@ -1,6 +1,8 @@
 package com.hamedai.app
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,15 +20,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
 private data class Reminder(val title: String, val dateTime: String)
 
 private enum class AppPage(val title: String) {
@@ -47,12 +41,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HamedAiApp() {
+    val context = LocalContext.current
     var page by remember { mutableStateOf(AppPage.HOME) }
     Scaffold(bottomBar = {
         NavigationBar {
             listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS).forEach { item ->
                 NavigationBarItem(
-                    selected = page == item, onClick = { page = item },
+                    selected = page == item, onClick = { if (item == AppPage.AI) openChatGPT(context) else page = item },
                     icon = { Text(when (item) {
                         AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; else -> "◷"
                     }, fontSize = 20.sp) },
@@ -66,8 +61,8 @@ private fun HamedAiApp() {
             color = MaterialTheme.colorScheme.background
         ) {
             when (page) {
-                AppPage.HOME -> HomePage(onOpen = { page = it })
-                AppPage.AI -> ChatPage()
+                AppPage.HOME -> HomePage(onOpen = { if (it == AppPage.AI) openChatGPT(context) else page = it })
+                AppPage.AI -> FeaturePage("دستیار هوشمند", listOf("برای گفت‌وگو، ChatGPT باز می‌شود."))
                 AppPage.REMINDERS -> RemindersPage()
                 AppPage.WEBSITE -> FeaturePage("مدیریت سایت", listOf(
                     "مدیریت مطالب و نوشته‌ها", "آماده‌سازی خبر برای انتشار",
@@ -86,6 +81,18 @@ private fun HamedAiApp() {
     }
 }
 
+private fun openChatGPT(context: Context) {
+    val launchIntent = context.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+    if (launchIntent != null) {
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launchIntent)
+    } else {
+        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(webIntent)
+    }
+}
+
 @Composable
 private fun HomePage(onOpen: (AppPage) -> Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -97,7 +104,7 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
         FeatureCard("مدیریت سایت", "ابزارهای مدیریت وب‌سایت و انتشار محتوا", "▣") { onOpen(AppPage.WEBSITE) }
         FeatureCard("ابزار خبرنگاری", "خبر، تیتر، لید، کپشن و تبدیل صوت به متن", "✎") { onOpen(AppPage.JOURNALISM) }
         FeatureCard("فناوری اطلاعات", "عیب‌یابی، شبکه و پشتیبانی IT", "⌘") { onOpen(AppPage.IT) }
-        Text("اتصال آنلاین دستیار در حال راه‌اندازی است.", style = MaterialTheme.typography.bodySmall,
+        Text("برای گفت‌وگو با هوش مصنوعی، بخش دستیار را انتخاب کن تا ChatGPT باز شود.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -131,100 +138,6 @@ private fun FeaturePage(title: String, features: List<String>) {
                 containerColor = MaterialTheme.colorScheme.secondaryContainer
             )) { Text(feature, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
         }
-    }
-}
-
-@Composable
-private fun ChatPage() {
-    val messages = remember {
-        mutableStateListOf(ChatMessage("سلام! من حامد AI هستم. چطور می‌توانم کمکت کنم؟", false))
-    }
-    var input by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("دستیار هوشمند", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(messages) { _, message ->
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (message.fromUser) Arrangement.Start else Arrangement.End) {
-                    Card(Modifier.fillMaxWidth(0.88f), shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor =
-                            if (message.fromUser) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.secondaryContainer)) {
-                        Text(message.text, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-            if (loading) item { Text("حامد AI در حال پاسخ‌گویی است…", color = MaterialTheme.colorScheme.primary) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = input, onValueChange = { input = it },
-                modifier = Modifier.weight(1f), placeholder = { Text("پیامت را بنویس...") }, maxLines = 3)
-            Button(
-                enabled = input.isNotBlank() && !loading,
-                onClick = {
-                    val sent = input.trim()
-                    if (sent.isNotEmpty()) {
-                        messages.add(ChatMessage(sent, true))
-                        input = ""
-                        loading = true
-                        val conversation = messages.toList()
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { requestHamedAi(conversation) }
-                            messages.add(ChatMessage(result, false))
-                            loading = false
-                        }
-                    }
-                }
-            ) { Text(if (loading) "..." else "ارسال") }
-        }
-    }
-}
-
-private fun requestHamedAi(messages: List<ChatMessage>): String {
-    val baseUrl = BuildConfig.CHAT_API_BASE_URL.trim().trimEnd('/')
-    val appToken = BuildConfig.CHAT_APP_TOKEN.trim()
-    if (baseUrl.isBlank() || appToken.isBlank()) {
-        return "اتصال هنوز پیکربندی نشده است. ابتدا سرویس امن Hamed AI باید راه‌اندازی شود."
-    }
-    var connection: HttpURLConnection? = null
-    return try {
-        val payload = JSONObject()
-        val history = JSONArray()
-        messages.takeLast(30).forEach { message ->
-            history.put(JSONObject()
-                .put("role", if (message.fromUser) "user" else "assistant")
-                .put("content", message.text))
-        }
-        payload.put("messages", history)
-        connection = (URL("$baseUrl/chat").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 60000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Authorization", "Bearer $appToken")
-        }
-        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-        val status = connection.responseCode
-        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-        val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        val json = JSONObject(responseText)
-        if (status in 200..299) {
-            json.optString("reply").ifBlank { "پاسخی از سرویس دریافت نشد." }
-        } else {
-            when (status) {
-                401 -> "دسترسی به سرویس تأیید نشد. تنظیمات امنیتی را بررسی می‌کنیم."
-                503 -> "سرویس هوش مصنوعی هنوز کامل پیکربندی نشده است."
-                else -> "ارتباط با دستیار با خطا روبه‌رو شد. لطفاً کمی بعد دوباره تلاش کن."
-            }
-        }
-    } catch (_: Exception) {
-        "اتصال به سرور برقرار نشد. اینترنت و آدرس سرویس را بررسی کن."
-    } finally {
-        connection?.disconnect()
     }
 }
 
