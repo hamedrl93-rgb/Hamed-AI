@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -311,7 +312,8 @@ private fun WordPressSettingsPage() {
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
             label = { Text("نام کاربری وردپرس") }, singleLine = true)
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
-            label = { Text("Application Password") }, singleLine = true)
+            label = { Text("Application Password") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation())
         OutlinedTextField(leadMetaKey, { leadMetaKey = it }, Modifier.fillMaxWidth(),
             label = { Text("کلید فنی فیلد اختصاصی لید (اختیاری)") }, singleLine = true)
         Button(onClick = { save(); message = "تنظیمات به‌صورت رمزگذاری‌شده ذخیره شد." },
