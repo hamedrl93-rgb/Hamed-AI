@@ -267,8 +267,8 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
     val connection = URL("$baseUrl/wp-json/wp/v2/posts").openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "POST"
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
+        connection.connectTimeout = 8000
+        connection.readTimeout = 10000
         connection.doOutput = true
         connection.setRequestProperty("Authorization", "Basic \${wordpressAuth(username, password)}")
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -323,8 +323,13 @@ private fun WordPressSettingsPage() {
             save()
             scope.launch {
                 testing = true
-                message = withContext(Dispatchers.IO) { testWordPressConnection(context) }
-                testing = false
+                message = try {
+                    withContext(Dispatchers.IO) { testWordPressConnection(context) }
+                } catch (e: Exception) {
+                    "ارتباط برقرار نشد: " + (e.message ?: "خطای ناشناخته")
+                } finally {
+                    testing = false
+                }
             }
         }, enabled = !testing && siteUrl.startsWith("https://") && username.isNotBlank() && password.isNotBlank(),
             modifier = Modifier.fillMaxWidth()) {
@@ -346,8 +351,8 @@ private fun testWordPressConnection(context: Context): String {
     val connection = URL("$baseUrl/wp-json/wp/v2/users/me?context=edit").openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "GET"
-        connection.connectTimeout = 15000
-        connection.readTimeout = 15000
+        connection.connectTimeout = 8000
+        connection.readTimeout = 10000
         connection.setRequestProperty("Authorization", "Basic \${wordpressAuth(username, password)}")
         connection.setRequestProperty("Accept", "application/json")
         val code = connection.responseCode
