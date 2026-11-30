@@ -17,8 +17,8 @@ android {
         applicationId = "com.hamedai.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         buildConfigField("String", "CHAT_API_BASE_URL", "\"$chatApiBaseUrl\"")
         buildConfigField("String", "CHAT_APP_TOKEN", "\"$chatAppToken\"")
     }
