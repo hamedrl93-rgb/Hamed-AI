@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val chatApiBaseUrl = providers.gradleProperty("CHAT_API_BASE_URL")
+    .orElse(providers.environmentVariable("CHAT_API_BASE_URL")).orElse("").get()
+val chatAppToken = providers.gradleProperty("CHAT_APP_TOKEN")
+    .orElse(providers.environmentVariable("CHAT_APP_TOKEN")).orElse("").get()
+
 android {
     namespace = "com.hamedai.app"
     compileSdk = 35
@@ -12,12 +17,15 @@ android {
         applicationId = "com.hamedai.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        buildConfigField("String", "CHAT_API_BASE_URL", "\"$chatApiBaseUrl\"")
+        buildConfigField("String", "CHAT_APP_TOKEN", "\"$chatAppToken\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -25,9 +33,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {
@@ -37,6 +43,5 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
