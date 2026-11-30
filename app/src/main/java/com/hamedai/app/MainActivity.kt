@@ -1,5 +1,7 @@
 package com.hamedai.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,10 +74,7 @@ private fun HamedAiApp() {
                     "مدیریت مطالب و نوشته‌ها", "آماده‌سازی خبر برای انتشار",
                     "مدیریت تصاویر و دسته‌بندی‌ها", "اتصال امن به وردپرس در مرحله بعد"
                 ))
-                AppPage.JOURNALISM -> FeaturePage("ابزار خبرنگاری", listOf(
-                    "تنظیم و بازنویسی خبر", "تیتر و لید خبری", "خلاصه‌سازی متن",
-                    "تبدیل گفتار و فایل صوتی به متن", "آماده‌سازی کپشن شبکه‌های اجتماعی"
-                ))
+                AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> FeaturePage("ابزار فناوری اطلاعات", listOf(
                     "راهنمای عیب‌یابی ویندوز و سخت‌افزار", "ابزارهای شبکه و IP",
                     "چک‌لیست پشتیبانی کاربران", "ثبت تجهیزات و گزارش اقدامات IT"
@@ -140,6 +141,77 @@ private fun FeaturePage(title: String, features: List<String>) {
                 containerColor = MaterialTheme.colorScheme.secondaryContainer
             )) { Text(feature, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
         }
+    }
+}
+
+@Composable
+private fun JournalismPage() {
+    val context = LocalContext.current
+    var headline by remember { mutableStateOf("") }
+    var lead by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var showPreview by remember { mutableStateOf(false) }
+
+    val formattedNews = buildString {
+        if (headline.isNotBlank()) append("📰 ").append(headline.trim()).append("\n\n")
+        if (lead.isNotBlank()) append(lead.trim()).append("\n\n")
+        if (body.isNotBlank()) append(body.trim()).append("\n\n")
+        append("📲 ابریشم پرس")
+    }
+    val wordCount = (headline + " " + lead + " " + body).trim()
+        .split(Regex("\\s+")).count { it.isNotBlank() }
+
+    fun copyText(value: String, label: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("ابزار خبرنگاری", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        Text("متن خبر را وارد کن و نسخه آماده انتشار را تحویل بگیر. اطلاعات فقط در همین صفحه پردازش می‌شود.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            value = headline, onValueChange = { headline = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("تیتر خبر") },
+            placeholder = { Text("تیتر کوتاه و روشن خبر") }, minLines = 2
+        )
+        OutlinedTextField(
+            value = lead, onValueChange = { lead = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("لید خبر") },
+            placeholder = { Text("خلاصه مهم‌ترین بخش خبر در یک یا دو جمله") }, minLines = 3
+        )
+        OutlinedTextField(
+            value = body, onValueChange = { body = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("متن اصلی خبر") },
+            placeholder = { Text("متن کامل خبر را اینجا وارد کن") }, minLines = 5
+        )
+        Text("تعداد کلمات: $wordCount  |  تعداد نویسه‌ها: ${headline.length + lead.length + body.length}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(
+            onClick = { showPreview = true },
+            enabled = headline.isNotBlank() || lead.isNotBlank() || body.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("آماده‌سازی متن انتشار") }
+
+        if (showPreview) {
+            HorizontalDivider()
+            Text("پیش‌نمایش خبر", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Text(formattedNews, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+            Button(onClick = { copyText(formattedNews, "خبر آماده انتشار") },
+                modifier = Modifier.fillMaxWidth()) { Text("کپی متن کامل برای تلگرام") }
+            OutlinedButton(
+                onClick = { copyText(listOf(headline, lead).filter { it.isNotBlank() }.joinToString("\\n\\n"), "کپشن شبکه اجتماعی") },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("کپی تیتر و لید برای کپشن") }
+        }
+        TextButton(onClick = {
+            headline = ""; lead = ""; body = ""; showPreview = false
+        }, modifier = Modifier.align(Alignment.End)) { Text("پاک‌کردن فرم") }
     }
 }
 
