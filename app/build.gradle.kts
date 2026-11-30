@@ -4,11 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val chatApiBaseUrl = providers.gradleProperty("CHAT_API_BASE_URL")
-    .orElse(providers.environmentVariable("CHAT_API_BASE_URL")).orElse("").get()
-val chatAppToken = providers.gradleProperty("CHAT_APP_TOKEN")
-    .orElse(providers.environmentVariable("CHAT_APP_TOKEN")).orElse("").get()
-
 android {
     namespace = "com.hamedai.app"
     compileSdk = 35
@@ -19,13 +14,10 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "1.2"
-        buildConfigField("String", "CHAT_API_BASE_URL", "\"$chatApiBaseUrl\"")
-        buildConfigField("String", "CHAT_APP_TOKEN", "\"$chatAppToken\"")
     }
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 
     compileOptions {
