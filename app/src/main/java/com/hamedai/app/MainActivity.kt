@@ -223,7 +223,7 @@ private fun JournalismPage() {
                     publishMessage = try {
                         withContext(Dispatchers.IO) { publishWordPress(context, headline, lead, body) }
                     } catch (e: Exception) {
-                        "خطا در ارسال: \${e.message ?: "ارتباط برقرار نشد"}"
+                        "خطا در ارسال: " + (e.message ?: "ارتباط برقرار نشد")
                     }
                     publishing = false
                 }
@@ -279,7 +279,7 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
         val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         if (code in 200..299) {
             val result = JSONObject(response)
-            return "خبر با موفقیت منتشر شد.\n\${result.optString("link")}"
+            return "خبر با موفقیت منتشر شد.\\n" + result.optString("link")
         }
         val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
         return "خطای وردپرس ($code): $detail"
@@ -353,7 +353,7 @@ private fun testWordPressConnection(context: Context): String {
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        if (code in 200..299) return "اتصال موفق است: \${JSONObject(response).optString("name", username)}"
+        if (code in 200..299) return "اتصال موفق است: " + JSONObject(response).optString("name", username)
         val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
         return "اتصال ناموفق ($code): $detail"
     } finally { connection.disconnect() }
