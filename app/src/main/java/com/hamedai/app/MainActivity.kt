@@ -3,6 +3,9 @@ package com.hamedai.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.util.Base64
+import java.net.HttpURLConnection
+import java.net.URL
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -17,6 +20,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,10 +78,7 @@ private fun HamedAiApp() {
                 AppPage.HOME -> HomePage(onOpen = { if (it == AppPage.AI) openChatGPT(context) else page = it })
                 AppPage.AI -> FeaturePage("دستیار هوشمند", listOf("برای گفت‌وگو، ChatGPT باز می‌شود."))
                 AppPage.REMINDERS -> RemindersPage()
-                AppPage.WEBSITE -> FeaturePage("مدیریت سایت", listOf(
-                    "مدیریت مطالب و نوشته‌ها", "آماده‌سازی خبر برای انتشار",
-                    "مدیریت تصاویر و دسته‌بندی‌ها", "اتصال امن به وردپرس در مرحله بعد"
-                ))
+                AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> FeaturePage("ابزار فناوری اطلاعات", listOf(
                     "راهنمای عیب‌یابی ویندوز و سخت‌افزار", "ابزارهای شبکه و IP",
