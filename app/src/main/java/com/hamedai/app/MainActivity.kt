@@ -213,6 +213,24 @@ private fun JournalismPage() {
                 onClick = { copyText(listOf(headline, lead).filter { it.isNotBlank() }.joinToString("\n\n"), "کپشن شبکه اجتماعی") },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("کپی تیتر و لید برای کپشن") }
+            var publishMessage by remember { mutableStateOf("") }
+            var publishing by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            Button(onClick = {
+                scope.launch {
+                    publishing = true
+                    publishMessage = try {
+                        withContext(Dispatchers.IO) { publishWordPress(context, headline, lead, body) }
+                    } catch (e: Exception) {
+                        "خطا در ارسال: \${e.message ?: "ارتباط برقرار نشد"}"
+                    }
+                    publishing = false
+                }
+            }, enabled = !publishing && headline.isNotBlank() && body.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()) {
+                Text(if (publishing) "در حال ارسال..." else "انتشار مستقیم در سایت")
+            }
+            if (publishMessage.isNotBlank()) Text(publishMessage, color = MaterialTheme.colorScheme.primary)
         }
         TextButton(onClick = {
             headline = ""; lead = ""; body = ""; showPreview = false
