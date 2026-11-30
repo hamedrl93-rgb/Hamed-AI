@@ -205,7 +205,7 @@ private fun JournalismPage() {
             Button(onClick = { copyText(formattedNews, "خبر آماده انتشار") },
                 modifier = Modifier.fillMaxWidth()) { Text("کپی متن کامل برای تلگرام") }
             OutlinedButton(
-                onClick = { copyText(listOf(headline, lead).filter { it.isNotBlank() }.joinToString("\\n\\n"), "کپشن شبکه اجتماعی") },
+                onClick = { copyText(listOf(headline, lead).filter { it.isNotBlank() }.joinToString("\n\n"), "کپشن شبکه اجتماعی") },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("کپی تیتر و لید برای کپشن") }
         }
