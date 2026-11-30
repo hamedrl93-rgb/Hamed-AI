@@ -12,10 +12,6 @@ jobs:
   build:
     name: Build debug APK
     runs-on: ubuntu-latest
-    env:
-      CHAT_API_BASE_URL: ${{ secrets.CHAT_API_BASE_URL }}
-      CHAT_APP_TOKEN: ${{ secrets.CHAT_APP_TOKEN }}
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
