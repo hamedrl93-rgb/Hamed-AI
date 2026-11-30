@@ -238,6 +238,125 @@ private fun JournalismPage() {
     }
 }
 
+
+private fun secureWordPressPrefs(context: Context): android.content.SharedPreferences {
+    val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+    return EncryptedSharedPreferences.create(
+        context, "wordpress_secure", masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+}
+
+private fun wordpressAuth(username: String, password: String): String =
+    Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
+private fun publishWordPress(context: Context, headline: String, lead: String, body: String): String {
+    val prefs = secureWordPressPrefs(context)
+    val baseUrl = prefs.getString("url", "")!!.trim().trimEnd('/')
+    val username = prefs.getString("username", "")!!.trim()
+    val password = prefs.getString("password", "")!!.replace(" ", "")
+    val leadMetaKey = prefs.getString("lead_meta_key", "")!!.trim()
+    if (baseUrl.isBlank() || username.isBlank() || password.isBlank()) {
+        return "ابتدا تنظیمات اتصال را در بخش مدیریت سایت ذخیره کن."
+    }
+    val payload = JSONObject().put("title", headline.trim())
+        .put("content", body.trim()).put("excerpt", lead.trim()).put("status", "publish")
+    if (leadMetaKey.isNotBlank()) payload.put("meta", JSONObject().put(leadMetaKey, lead.trim()))
+    val connection = URL("$baseUrl/wp-json/wp/v2/posts").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.doOutput = true
+        connection.setRequestProperty("Authorization", "Basic \${wordpressAuth(username, password)}")
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.setRequestProperty("Accept", "application/json")
+        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code in 200..299) {
+            val result = JSONObject(response)
+            return "خبر با موفقیت منتشر شد.\n\${result.optString("link")}"
+        }
+        val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
+        return "خطای وردپرس ($code): $detail"
+    } finally { connection.disconnect() }
+}
+
+@Composable
+private fun WordPressSettingsPage() {
+    val context = LocalContext.current
+    val prefs = remember { secureWordPressPrefs(context) }
+    var siteUrl by remember { mutableStateOf(prefs.getString("url", "https://abrishampress.ir") ?: "https://abrishampress.ir") }
+    var username by remember { mutableStateOf(prefs.getString("username", "") ?: "") }
+    var password by remember { mutableStateOf(prefs.getString("password", "") ?: "") }
+    var leadMetaKey by remember { mutableStateOf(prefs.getString("lead_meta_key", "") ?: "") }
+    var message by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun save() {
+        prefs.edit().putString("url", siteUrl.trim().trimEnd('/'))
+            .putString("username", username.trim()).putString("password", password.trim())
+            .putString("lead_meta_key", leadMetaKey.trim()).apply()
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("اتصال به وردپرس", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        Text("از Application Password استفاده کن، نه رمز اصلی حساب وردپرس. اطلاعات اتصال در حافظه رمزگذاری‌شده همین گوشی ذخیره می‌شوند.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(siteUrl, { siteUrl = it }, Modifier.fillMaxWidth(),
+            label = { Text("نشانی سایت") }, singleLine = true)
+        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
+            label = { Text("نام کاربری وردپرس") }, singleLine = true)
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
+            label = { Text("Application Password") }, singleLine = true)
+        OutlinedTextField(leadMetaKey, { leadMetaKey = it }, Modifier.fillMaxWidth(),
+            label = { Text("کلید فنی فیلد اختصاصی لید (اختیاری)") }, singleLine = true)
+        Button(onClick = { save(); message = "تنظیمات به‌صورت رمزگذاری‌شده ذخیره شد." },
+            enabled = siteUrl.startsWith("https://") && username.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()) { Text("ذخیره تنظیمات") }
+        OutlinedButton(onClick = {
+            save()
+            scope.launch {
+                testing = true
+                message = withContext(Dispatchers.IO) { testWordPressConnection(context) }
+                testing = false
+            }
+        }, enabled = !testing && siteUrl.startsWith("https://") && username.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()) {
+            Text(if (testing) "در حال بررسی..." else "بررسی اتصال")
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        Text("ساخت رمز: پیشخوان وردپرس ← کاربران ← شناسنامه ← Application Passwords. یک رمز جداگانه با نام Hamed AI بساز.",
+            style = MaterialTheme.typography.bodySmall)
+        Text("فعلاً لید در خلاصه وردپرس (Excerpt) قرار می‌گیرد. برای ثبت در کادر اختصاصی لید، کلید فنی آن باید مشخص شود.",
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun testWordPressConnection(context: Context): String {
+    val prefs = secureWordPressPrefs(context)
+    val baseUrl = prefs.getString("url", "")!!.trim().trimEnd('/')
+    val username = prefs.getString("username", "")!!.trim()
+    val password = prefs.getString("password", "")!!.replace(" ", "")
+    val connection = URL("$baseUrl/wp-json/wp/v2/users/me?context=edit").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("Authorization", "Basic \${wordpressAuth(username, password)}")
+        connection.setRequestProperty("Accept", "application/json")
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code in 200..299) return "اتصال موفق است: \${JSONObject(response).optString("name", username)}"
+        val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
+        return "اتصال ناموفق ($code): $detail"
+    } finally { connection.disconnect() }
+}
+
 @Composable
 private fun RemindersPage() {
     val context = LocalContext.current
