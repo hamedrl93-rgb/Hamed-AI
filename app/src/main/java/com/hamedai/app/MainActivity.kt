@@ -270,7 +270,7 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
         connection.connectTimeout = 8000
         connection.readTimeout = 10000
         connection.doOutput = true
-        connection.setRequestProperty("Authorization", "Basic \${wordpressAuth(username, password)}")
+        connection.setRequestProperty("Authorization", "Basic ${wordpressAuth(username, password)}")
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         connection.setRequestProperty("Accept", "application/json")
         connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
@@ -353,7 +353,7 @@ private fun testWordPressConnection(context: Context): String {
         connection.requestMethod = "GET"
         connection.connectTimeout = 8000
         connection.readTimeout = 10000
-        connection.setRequestProperty("Authorization", "Basic \${wordpressAuth(username, password)}")
+        connection.setRequestProperty("Authorization", "Basic ${wordpressAuth(username, password)}")
         connection.setRequestProperty("Accept", "application/json")
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
