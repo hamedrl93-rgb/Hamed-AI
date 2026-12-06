@@ -33,10 +33,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import org.json.JSONArray
 import org.json.JSONObject
 
 private data class Reminder(val title: String, val dateTime: String)
+private data class WpCategory(val id: Int, val name: String)
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"),
@@ -155,76 +158,93 @@ private fun JournalismPage() {
     val context = LocalContext.current
     var headline by remember { mutableStateOf("") }
     var lead by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
+    var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
     var showPreview by remember { mutableStateOf(false) }
+    var showImageDialog by remember { mutableStateOf(false) }
+    var imageUrl by remember { mutableStateOf("") }
+    var categories by remember { mutableStateOf<List<WpCategory>>(emptyList()) }
+    var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var categoryMessage by remember { mutableStateOf("برای دریافت دسته‌بندی‌ها، دکمه دریافت را بزن.") }
+    var loadingCategories by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val body = bodyValue.text
 
+    fun copyText(value: String, label: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+    }
+    fun loadCategories() {
+        scope.launch {
+            loadingCategories = true
+            try {
+                categories = withContext(Dispatchers.IO) { fetchWordPressCategories(context) }
+                categoryMessage = if (categories.isEmpty()) "دسته‌بندی‌ای پیدا نشد." else "دسته‌بندی‌ها دریافت شدند."
+            } catch (e: Exception) { categoryMessage = "خطا در دریافت دسته‌بندی‌ها: " + (e.message ?: "") }
+            loadingCategories = false
+        }
+    }
     val formattedNews = buildString {
         if (headline.isNotBlank()) append("📰 ").append(headline.trim()).append("\n\n")
         if (lead.isNotBlank()) append(lead.trim()).append("\n\n")
         if (body.isNotBlank()) append(body.trim()).append("\n\n")
         append("📲 ابریشم پرس")
     }
-    val wordCount = (headline + " " + lead + " " + body).trim()
-        .split(Regex("\\s+")).count { it.isNotBlank() }
+    val wordCount = (headline + " " + lead + " " + body).trim().split(Regex("\\s+")).count { it.isNotBlank() }
 
-    fun copyText(value: String, label: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
-    }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("ابزار خبرنگاری", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("متن خبر را وارد کن و نسخه آماده انتشار را تحویل بگیر. اطلاعات فقط در همین صفحه پردازش می‌شود.",
+        OutlinedTextField(headline, { headline = it }, Modifier.fillMaxWidth(),
+            label = { Text("تیتر خبر") }, minLines = 2)
+        OutlinedTextField(lead, { lead = it }, Modifier.fillMaxWidth(),
+            label = { Text("لید خبر") }, minLines = 3)
+        OutlinedTextField(bodyValue, { bodyValue = it }, Modifier.fillMaxWidth(),
+            label = { Text("متن اصلی خبر") },
+            placeholder = { Text("متن خبر را وارد کن؛ مکان‌نما را در محل درج تصویر قرار بده.") }, minLines = 7)
+        OutlinedButton(onClick = { showImageDialog = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("＋ افزودن تصویر در محل مکان‌نما")
+        }
+        Text("لینک مستقیم تصویر در همان نقطه درج می‌شود و هنگام انتشار به تصویر قابل نمایش در وردپرس تبدیل خواهد شد.",
             style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
-            value = headline, onValueChange = { headline = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("تیتر خبر") },
-            placeholder = { Text("تیتر کوتاه و روشن خبر") }, minLines = 2
-        )
-        OutlinedTextField(
-            value = lead, onValueChange = { lead = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("لید خبر") },
-            placeholder = { Text("خلاصه مهم‌ترین بخش خبر در یک یا دو جمله") }, minLines = 3
-        )
-        OutlinedTextField(
-            value = body, onValueChange = { body = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("متن اصلی خبر") },
-            placeholder = { Text("متن کامل خبر را اینجا وارد کن") }, minLines = 5
-        )
-        Text("تعداد کلمات: $wordCount  |  تعداد نویسه‌ها: ${headline.length + lead.length + body.length}",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(
-            onClick = { showPreview = true },
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("دسته‌بندی‌های خبر", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = { loadCategories() }, enabled = !loadingCategories) {
+                Text(if (loadingCategories) "دریافت..." else "دریافت دسته‌بندی‌ها")
+            }
+        }
+        if (categoryMessage.isNotBlank()) Text(categoryMessage, style = MaterialTheme.typography.bodySmall)
+        categories.forEach { cat ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = selectedIds.contains(cat.id), onCheckedChange = { checked ->
+                    selectedIds = if (checked) selectedIds + cat.id else selectedIds - cat.id
+                })
+                Text(cat.name)
+            }
+        }
+        Text("تعداد کلمات: $wordCount | تعداد نویسه‌ها: \${headline.length + lead.length + body.length}",
+            style = MaterialTheme.typography.bodySmall)
+        Button(onClick = { showPreview = true },
             enabled = headline.isNotBlank() || lead.isNotBlank() || body.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("آماده‌سازی متن انتشار") }
-
+            modifier = Modifier.fillMaxWidth()) { Text("آماده‌سازی متن انتشار") }
         if (showPreview) {
             HorizontalDivider()
             Text("پیش‌نمایش خبر", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Text(formattedNews, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+            Card(Modifier.fillMaxWidth()) { Text(formattedNews, Modifier.padding(16.dp)) }
+            Button(onClick = { copyText(formattedNews, "خبر آماده انتشار") }, modifier = Modifier.fillMaxWidth()) {
+                Text("کپی متن کامل برای تلگرام")
             }
-            Button(onClick = { copyText(formattedNews, "خبر آماده انتشار") },
-                modifier = Modifier.fillMaxWidth()) { Text("کپی متن کامل برای تلگرام") }
-            OutlinedButton(
-                onClick = { copyText(listOf(headline, lead).filter { it.isNotBlank() }.joinToString("\n\n"), "کپشن شبکه اجتماعی") },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("کپی تیتر و لید برای کپشن") }
+            OutlinedButton(onClick = {
+                copyText(listOf(headline, lead).filter { it.isNotBlank() }.joinToString("\n\n"), "کپشن شبکه اجتماعی")
+            }, modifier = Modifier.fillMaxWidth()) { Text("کپی تیتر و لید برای کپشن") }
             var publishMessage by remember { mutableStateOf("") }
             var publishing by remember { mutableStateOf(false) }
-            val scope = rememberCoroutineScope()
             Button(onClick = {
                 scope.launch {
                     publishing = true
                     publishMessage = try {
-                        withContext(Dispatchers.IO) { publishWordPress(context, headline, lead, body) }
-                    } catch (e: Exception) {
-                        "خطا در ارسال: " + (e.message ?: "ارتباط برقرار نشد")
-                    }
+                        withContext(Dispatchers.IO) { publishWordPress(context, headline, lead, body, selectedIds) }
+                    } catch (e: Exception) { "خطا در ارسال: " + (e.message ?: "ارتباط برقرار نشد") }
                     publishing = false
                 }
             }, enabled = !publishing && headline.isNotBlank() && body.isNotBlank(),
@@ -234,11 +254,38 @@ private fun JournalismPage() {
             if (publishMessage.isNotBlank()) Text(publishMessage, color = MaterialTheme.colorScheme.primary)
         }
         TextButton(onClick = {
-            headline = ""; lead = ""; body = ""; showPreview = false
+            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet()
         }, modifier = Modifier.align(Alignment.End)) { Text("پاک‌کردن فرم") }
     }
+    if (showImageDialog) {
+        AlertDialog(onDismissRequest = { showImageDialog = false }, title = { Text("افزودن تصویر") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("مکان‌نما را در محل دلخواه متن قرار بده و لینک مستقیم تصویر را وارد کن.")
+                    OutlinedTextField(imageUrl, { imageUrl = it }, label = { Text("لینک مستقیم تصویر") },
+                        placeholder = { Text("https://example.com/image.jpg") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val url = imageUrl.trim()
+                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                        val old = bodyValue.text
+                        val cursor = bodyValue.selection.start.coerceIn(0, old.length)
+                        val marker = "![تصویر]($url)"
+                        val before = if (cursor > 0 && old.getOrNull(cursor - 1) != '\n') "\n\n" else ""
+                        val after = if (cursor < old.length && old.getOrNull(cursor) != '\n') "\n\n" else ""
+                        val next = old.substring(0,cursor) + before + marker + after + old.substring(cursor)
+                        bodyValue = TextFieldValue(next, TextRange(cursor + before.length + marker.length + after.length))
+                        imageUrl = ""; showImageDialog = false
+                    }
+                }, enabled = imageUrl.trim().startsWith("https://") || imageUrl.trim().startsWith("http://")) {
+                    Text("درج در محل مکان‌نما")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showImageDialog = false }) { Text("انصراف") } })
+    }
 }
-
 
 private fun secureWordPressPrefs(context: Context): android.content.SharedPreferences {
     val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -252,7 +299,7 @@ private fun secureWordPressPrefs(context: Context): android.content.SharedPrefer
 private fun wordpressAuth(username: String, password: String): String =
     Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
-private fun publishWordPress(context: Context, headline: String, lead: String, body: String): String {
+private fun publishWordPress(context: Context, headline: String, lead: String, body: String, categoryIds: Set<Int> = emptySet()): String {
     val prefs = secureWordPressPrefs(context)
     val baseUrl = prefs.getString("url", "")!!.trim().trimEnd('/')
     val username = prefs.getString("username", "")!!.trim()
@@ -262,7 +309,12 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
         return "ابتدا تنظیمات اتصال را در بخش مدیریت سایت ذخیره کن."
     }
     val payload = JSONObject().put("title", headline.trim())
-        .put("content", body.trim()).put("excerpt", lead.trim()).put("status", "publish")
+        .put("content", convertImageMarkdownToHtml(body.trim())).put("excerpt", lead.trim()).put("status", "publish")
+    if (categoryIds.isNotEmpty()) {
+        val ids = JSONArray()
+        categoryIds.forEach { ids.put(it) }
+        payload.put("categories", ids)
+    }
     if (leadMetaKey.isNotBlank()) payload.put("meta", JSONObject().put(leadMetaKey, lead.trim()))
     val connection = URL("$baseUrl/wp-json/wp/v2/posts").openConnection() as HttpURLConnection
     try {
@@ -341,6 +393,43 @@ private fun WordPressSettingsPage() {
         Text("فعلاً لید در خلاصه وردپرس (Excerpt) قرار می‌گیرد. برای ثبت در کادر اختصاصی لید، کلید فنی آن باید مشخص شود.",
             style = MaterialTheme.typography.bodySmall)
     }
+}
+
+
+private fun convertImageMarkdownToHtml(text: String): String {
+    val pattern = Regex("!\\[([^\\]]*)\\]\\((https?://[^\\s)]+)\\)")
+    return pattern.replace(text) { m ->
+        val alt = m.groupValues[1].replace("&", "&amp;").replace("\"", "&quot;")
+        val url = m.groupValues[2].replace("&", "&amp;").replace("\"", "&quot;")
+        "<figure class=\"wp-block-image\"><img src=\"$url\" alt=\"$alt\" /></figure>"
+    }.replace("\n", "<br />\n")
+}
+
+private fun fetchWordPressCategories(context: Context): List<WpCategory> {
+    val prefs = secureWordPressPrefs(context)
+    val base = prefs.getString("url", "")!!.trim().trimEnd('/')
+    val user = prefs.getString("username", "")!!.trim()
+    val pass = prefs.getString("password", "")!!.replace(" ", "")
+    if (base.isBlank() || user.isBlank() || pass.isBlank()) throw IllegalStateException("ابتدا تنظیمات وردپرس را ذخیره کن.")
+    val c = URL("$base/wp-json/wp/v2/categories?per_page=100&hide_empty=false&context=edit").openConnection() as HttpURLConnection
+    try {
+        c.requestMethod = "GET"; c.connectTimeout = 8000; c.readTimeout = 10000
+        c.setRequestProperty("Authorization", "Basic \${wordpressAuth(user, pass)}")
+        c.setRequestProperty("Accept", "application/json")
+        val code = c.responseCode
+        val stream = if (code in 200..299) c.inputStream else c.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) {
+            val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
+            throw IllegalStateException("وردپرس ($code): $detail")
+        }
+        val arr = JSONArray(response)
+        return (0 until arr.length()).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = item.optInt("id", 0); val name = item.optString("name", "").trim()
+            if (id > 0 && name.isNotBlank()) WpCategory(id, name) else null
+        }
+    } finally { c.disconnect() }
 }
 
 private fun testWordPressConnection(context: Context): String {
