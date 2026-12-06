@@ -296,29 +296,25 @@ private fun NewsRoomPage() {
                     articles = fresh
                     saveCachedNews(context, fresh)
                     message = fresh.size.toString() + " خبر دریافت شد."
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     message = "دریافت خبر ناموفق بود؛ اتصال اینترنت را بررسی کن. خبرهای قبلی حفظ شده‌اند."
                 }
                 loading = false
             }
         }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "در حال دریافت..." else "⟳ دریافت تازه‌ترین اخبار") }
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("دسته‌بندی خبرها", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        categories.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { category ->
-                    FilterChip(selected = selectedCategory == category, onClick = { selectedCategory = category },
-                        label = { Text(category) }, modifier = Modifier.weight(1f))
-                }
-                repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
-            }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Text("خبرهای قابل نمایش: ${visible.size} از ${articles.size}", Modifier.padding(12.dp),
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         }
+        // نتایج بلافاصله بعد از دکمه دریافت نمایش داده می‌شوند تا کاربر تصور نکند خبرها ناپدید شده‌اند.
         if (visible.isEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("🗞", fontSize = 34.sp)
-                    Text("هنوز خبری برای نمایش وجود ندارد.", style = MaterialTheme.typography.titleMedium)
-                    Text("با دریافت اخبار، تیتر و منبع خبرها اینجا نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (articles.isEmpty()) "هنوز خبری برای نمایش وجود ندارد." else "در این دسته‌بندی خبری وجود ندارد.",
+                        style = MaterialTheme.typography.titleMedium)
+                    Text("خبرهای دریافت‌شده در همین بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else visible.forEach { article ->
@@ -342,7 +338,17 @@ private fun NewsRoomPage() {
                 }
             }
         }
-        Text("خبرها از RSS گردآوری می‌شوند. در این مرحله متن کامل در وب‌سایت ناشر باز می‌شود؛ بازنویسی و ارسال به تلگرام در مرحله بعد اضافه خواهد شد.",
+        Text("دسته‌بندی خبرها", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        categories.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { category ->
+                    FilterChip(selected = selectedCategory == category, onClick = { selectedCategory = category },
+                        label = { Text(category) }, modifier = Modifier.weight(1f))
+                }
+                repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Text("خبرها از RSS گردآوری می‌شوند. لمس هر کارت، متن کامل را در وب‌سایت ناشر باز می‌کند. بازنویسی و ارسال به تلگرام در مرحله بعد اضافه خواهد شد.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
