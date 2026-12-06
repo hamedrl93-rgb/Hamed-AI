@@ -9,6 +9,11 @@ import java.net.URL
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -26,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -107,48 +113,85 @@ private fun openChatGPT(context: Context) {
 
 @Composable
 private fun HomePage(onOpen: (AppPage) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("حامد AI", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
-        Text("دستیار هوشمند شخصی", style = MaterialTheme.typography.titleMedium)
-        Text("چه کاری می‌خواهی انجام بدهی؟", style = MaterialTheme.typography.bodyLarge)
-        FeatureCard("دستیار هوش مصنوعی", "گفت‌وگو و دریافت کمک هوشمند", "✦") { onOpen(AppPage.AI) }
-        FeatureCard("یادآوری‌ها", "ثبت و پیگیری کارها و قرارها", "◷") { onOpen(AppPage.REMINDERS) }
-        FeatureCard("مدیریت سایت", "ابزارهای مدیریت وب‌سایت و انتشار محتوا", "▣") { onOpen(AppPage.WEBSITE) }
-        FeatureCard("ابزار خبرنگاری", "خبر، تیتر، لید، کپشن و تبدیل صوت به متن", "✎") { onOpen(AppPage.JOURNALISM) }
-        FeatureCard("فناوری اطلاعات", "عیب‌یابی، شبکه و پشتیبانی IT", "⌘") { onOpen(AppPage.IT) }
-        Text("برای گفت‌وگو با هوش مصنوعی، بخش دستیار را انتخاب کن تا ChatGPT باز شود.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F5FF))) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("حامد AI", fontSize = 30.sp, color = Color(0xFF07366F))
+                    Text("دستیار هوشمند شخصی", color = Color(0xFF24517D))
+                    Text("همراه هوشمند کار و زندگی شما", style = MaterialTheme.typography.bodySmall, color = Color(0xFF47749B))
+                }
+                Text("🤖", fontSize = 58.sp)
+            }
+        }
+        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF07366F))) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("داشبورد حامد", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text("امروز چه کاری در برنامه داری؟", color = Color(0xFFD8EEFF))
+                Text(SimpleDateFormat("EEEE، dd MMMM yyyy", Locale("fa")).format(Calendar.getInstance().time),
+                    color = Color.White, fontSize = 19.sp)
+                Text(SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Calendar.getInstance().time),
+                    color = Color(0xFF65E6F2), fontSize = 30.sp)
+            }
+        }
+        Text("دسترسی‌های سریع", fontSize = 22.sp, color = Color(0xFF07366F))
+        FeatureCard("دستیار هوشمند", "گفت‌وگو با ChatGPT", "🤖") { onOpen(AppPage.AI) }
+        FeatureCard("یادآوری‌ها", "ثبت و پیگیری کارها و قرارها", "⏰") { onOpen(AppPage.REMINDERS) }
+        FeatureCard("مدیریت سایت", "مدیریت و انتشار محتوای وردپرس", "⚙") { onOpen(AppPage.WEBSITE) }
+        FeatureCard("اخبار و رسانه", "ابزار خبرنگاری و تولید محتوا", "▤") { onOpen(AppPage.JOURNALISM) }
+        FeatureCard("ابزارهای کاربردی", "شبکه، عیب‌یابی و پشتیبانی IT", "🛠") { onOpen(AppPage.IT) }
+        Text("حامد AI  •  نسخه شخصی", color = Color(0xFF6685A4), style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
 @Composable
 private fun FeatureCard(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-    ) {
+    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() },
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(icon, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            Surface(shape = RoundedCornerShape(50), color = Color(0xFFE1F4FF)) {
+                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    Text(icon, fontSize = 27.sp, color = Color(0xFF087CA8))
+                }
             }
-            Text("‹", fontSize = 24.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF092F5C))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF65809C))
+            }
+            Text("‹", fontSize = 27.sp, color = Color(0xFF078EBA))
         }
     }
 }
 
 @Composable
 private fun FeaturePage(title: String, features: List<String>) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(title, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("امکانات این بخش به‌تدریج فعال می‌شوند.", style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        PageBanner(title, "ابزارهای هوشمند حامد AI")
+        Text("امکانات این بخش", style = MaterialTheme.typography.titleLarge, color = Color(0xFF07366F))
         features.forEach { feature ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            )) { Text(feature, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(3.dp)) {
+                Text("•  $feature", Modifier.padding(18.dp), style = MaterialTheme.typography.bodyLarge,
+                    color = Color(0xFF173B61))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageBanner(title: String, subtitle: String) {
+    Card(shape = RoundedCornerShape(25.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B477E))) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("حامد AI", color = Color(0xFF8DEBFA), style = MaterialTheme.typography.labelLarge)
+            Text(title, color = Color.White, fontSize = 25.sp)
+            Text(subtitle, color = Color(0xFFD9EDFF), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -458,37 +501,67 @@ private fun RemindersPage() {
     val context = LocalContext.current
     val reminders = remember { mutableStateListOf<Reminder>().apply { addAll(loadReminders(context)) } }
     var title by remember { mutableStateOf("") }
-    var dateTime by remember { mutableStateOf("") }
+    var selectedDate by remember { mutableStateOf("") }
+    var selectedTime by remember { mutableStateOf("") }
+    val calendar = Calendar.getInstance()
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("یادآوری‌ها", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("یادآوری‌ها فعلاً روی همین گوشی ذخیره می‌شوند.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("عنوان یادآوری") }, singleLine = true)
-        OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("تاریخ و ساعت (مثلاً ۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰)") }, singleLine = true)
-        Button(onClick = {
-            if (title.isNotBlank()) {
-                reminders.add(Reminder(title.trim(), dateTime.trim()))
-                saveReminders(context, reminders)
-                title = ""; dateTime = ""
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        PageBanner("یادآوری‌ها", "قرارها و کارهای مهمت را فراموش نکن")
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("یادآوری جدید", style = MaterialTheme.typography.titleLarge, color = Color(0xFF07366F))
+                OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("عنوان یادآوری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                OutlinedButton(onClick = {
+                    val now = Calendar.getInstance()
+                    DatePickerDialog(context, { _, year, month, day ->
+                        selectedDate = "%04d/%02d/%02d".format(Locale.US, year, month + 1, day)
+                    }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Text(if (selectedDate.isBlank()) "▦  انتخاب تاریخ از تقویم" else "▦  تاریخ: $selectedDate")
+                }
+                OutlinedButton(onClick = {
+                    val now = Calendar.getInstance()
+                    TimePickerDialog(context, { _, hour, minute ->
+                        selectedTime = "%02d:%02d".format(Locale.US, hour, minute)
+                    }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
+                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Text(if (selectedTime.isBlank()) "◷  انتخاب ساعت" else "◷  ساعت: $selectedTime")
+                }
+                Button(onClick = {
+                    if (title.isNotBlank() && selectedDate.isNotBlank() && selectedTime.isNotBlank()) {
+                        reminders.add(Reminder(title.trim(), "$selectedDate - $selectedTime"))
+                        saveReminders(context, reminders)
+                        title = ""; selectedDate = ""; selectedTime = ""
+                    }
+                }, enabled = title.isNotBlank() && selectedDate.isNotBlank() && selectedTime.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Text("ثبت یادآوری")
+                }
             }
-        }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("ثبت یادآوری") }
-
-        if (reminders.isEmpty()) Text("هنوز یادآوری‌ای ثبت نکرده‌ای.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(reminders) { index, reminder ->
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(reminder.title, style = MaterialTheme.typography.titleMedium)
-                            if (reminder.dateTime.isNotBlank()) Text(reminder.dateTime,
-                                style = MaterialTheme.typography.bodySmall)
+        }
+        Text("یادآوری‌های ثبت‌شده", style = MaterialTheme.typography.titleLarge, color = Color(0xFF07366F))
+        if (reminders.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Text("هنوز یادآوری‌ای ثبت نکرده‌ای.", Modifier.padding(18.dp), color = Color(0xFF65809C))
+            }
+        } else {
+            reminders.forEachIndexed { index, reminder ->
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(2.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(reminder.title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF092F5C))
+                            Text(reminder.dateTime, style = MaterialTheme.typography.bodySmall, color = Color(0xFF087CA8))
                         }
-                        TextButton(onClick = {
-                            reminders.removeAt(index)
-                            saveReminders(context, reminders)
-                        }) { Text("حذف") }
+                        TextButton(onClick = { reminders.removeAt(index); saveReminders(context, reminders) }) {
+                            Text("حذف", color = Color(0xFFB3261E))
+                        }
                     }
                 }
             }
