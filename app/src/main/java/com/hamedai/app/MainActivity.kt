@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -462,11 +463,18 @@ private fun RemindersPage() {
     var editingId by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
     var showDone by remember { mutableStateOf(false) }
-    val activity = context as? android.app.Activity
     val notificationPermission = rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         message = if (granted) "اجازه اعلان فعال شد." else "اجازه اعلان داده نشد؛ از تنظیمات برنامه آن را فعال کن."
+    }
+
+    LaunchedEffect(Unit) {
+        reminders.forEach { reminder ->
+            if (!reminder.completed && reminder.triggerAtMillis > System.currentTimeMillis()) {
+                ReminderAlarm.schedule(context, reminder.id, reminder.title, reminder.triggerAtMillis)
+            }
+        }
     }
 
     fun saveAndSchedule() {
@@ -546,7 +554,7 @@ private fun RemindersPage() {
             Text("یادآوری‌های ثبت‌شده", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { showDone = !showDone }) { Text(if (showDone) "نمایش همه" else "نمایش انجام‌شده‌ها") }
         }
-        val visible = reminders.filter { it.completed == showDone }.sortedBy { it.triggerAtMillis }
+        val visible = (if (showDone) reminders.filter { it.completed } else reminders).sortedBy { it.triggerAtMillis }
         if (visible.isEmpty()) {
             Text(if (showDone) "یادآوری انجام‌شده‌ای وجود ندارد." else "هنوز یادآوری فعالی ثبت نکرده‌ای.")
         } else {
@@ -664,7 +672,11 @@ private fun loadReminders(context: Context): List<Reminder> {
                 ?: parseJalaliDateTime(dateTime) ?: 0L
             Reminder(id, title, dateTime, trigger, item.optBoolean("completed", false))
         }
-        if (migrated.any { !JSONObject().has("id") }) saveReminders(context, migrated)
+        val needsMigration = (0 until array.length()).any { i ->
+            val item = array.optJSONObject(i)
+            item != null && (!item.has("id") || !item.has("triggerAtMillis") || !item.has("completed"))
+        }
+        if (needsMigration) saveReminders(context, migrated)
         migrated
     } catch (_: Exception) { emptyList() }
 }
@@ -681,9 +693,3 @@ private fun saveReminders(context: Context, reminders: List<Reminder>) {
 }
 
 
-private fun saveReminders(context: Context, reminders: List<Reminder>) {
-    val array = JSONArray()
-    reminders.forEach { array.put(JSONObject().put("title", it.title).put("dateTime", it.dateTime)) }
-    context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
-        .edit().putString("reminders", array.toString()).apply()
-}
