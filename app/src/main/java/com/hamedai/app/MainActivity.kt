@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,18 +33,19 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class Reminder(val title: String, val dateTime: String)
+private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
 
 private enum class AppPage(val title: String) {
-    HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"),
-    WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات")
+    HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات")
 }
 
 class MainActivity : ComponentActivity() {
@@ -51,7 +53,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme { HamedAiApp() }
+                MaterialTheme(
+                    colorScheme = lightColorScheme(
+                        primary = Color(0xFF123B5D),
+                        onPrimary = Color.White,
+                        secondary = Color(0xFF0F9D9A),
+                        onSecondary = Color.White,
+                        tertiary = Color(0xFF36B7C7),
+                        background = Color(0xFFF3F7FA),
+                        surface = Color.White,
+                        surfaceVariant = Color(0xFFE8F1F5),
+                        secondaryContainer = Color(0xFFE1F2F3),
+                        onSecondaryContainer = Color(0xFF123B5D)
+                    )
+                ) { HamedAiApp() }
             }
         }
     }
@@ -63,11 +78,11 @@ private fun HamedAiApp() {
     var page by remember { mutableStateOf(AppPage.HOME) }
     Scaffold(bottomBar = {
         NavigationBar {
-            listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS).forEach { item ->
+            listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS, AppPage.MANAGEMENT).forEach { item ->
                 NavigationBarItem(
-                    selected = page == item, onClick = { if (item == AppPage.AI) openChatGPT(context) else page = item },
+                    selected = page == item, onClick = { page = item },
                     icon = { Text(when (item) {
-                        AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; else -> "◷"
+                        AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; AppPage.REMINDERS -> "◷"; else -> "⚙"
                     }, fontSize = 20.sp) },
                     label = { Text(item.title) }
                 )
@@ -79,9 +94,14 @@ private fun HamedAiApp() {
             color = MaterialTheme.colorScheme.background
         ) {
             when (page) {
-                AppPage.HOME -> HomePage(onOpen = { if (it == AppPage.AI) openChatGPT(context) else page = it })
-                AppPage.AI -> FeaturePage("دستیار هوشمند", listOf("برای گفت‌وگو، ChatGPT باز می‌شود."))
+                AppPage.HOME -> HomePage(onOpen = { page = it })
+                AppPage.AI -> AiChatPage(onOpenSettings = { page = AppPage.AI_SETTINGS })
                 AppPage.REMINDERS -> RemindersPage()
+                AppPage.MANAGEMENT -> ManagementPage(
+                    onOpenAi = { page = AppPage.AI_SETTINGS },
+                    onOpenWebsite = { page = AppPage.WEBSITE }
+                )
+                AppPage.AI_SETTINGS -> AiSettingsPage(onBack = { page = AppPage.MANAGEMENT })
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> FeaturePage("ابزار فناوری اطلاعات", listOf(
@@ -107,16 +127,16 @@ private fun openChatGPT(context: Context) {
 
 @Composable
 private fun HomePage(onOpen: (AppPage) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("حامد AI", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
         Text("دستیار هوشمند شخصی", style = MaterialTheme.typography.titleMedium)
         Text("چه کاری می‌خواهی انجام بدهی؟", style = MaterialTheme.typography.bodyLarge)
         FeatureCard("دستیار هوش مصنوعی", "گفت‌وگو و دریافت کمک هوشمند", "✦") { onOpen(AppPage.AI) }
         FeatureCard("یادآوری‌ها", "ثبت و پیگیری کارها و قرارها", "◷") { onOpen(AppPage.REMINDERS) }
-        FeatureCard("مدیریت سایت", "ابزارهای مدیریت وب‌سایت و انتشار محتوا", "▣") { onOpen(AppPage.WEBSITE) }
+        FeatureCard("مدیریت", "تنظیمات هوش مصنوعی و مدیریت سایت", "⚙") { onOpen(AppPage.MANAGEMENT) }
         FeatureCard("ابزار خبرنگاری", "خبر، تیتر، لید، کپشن و تبدیل صوت به متن", "✎") { onOpen(AppPage.JOURNALISM) }
         FeatureCard("فناوری اطلاعات", "عیب‌یابی، شبکه و پشتیبانی IT", "⌘") { onOpen(AppPage.IT) }
-        Text("برای گفت‌وگو با هوش مصنوعی، بخش دستیار را انتخاب کن تا ChatGPT باز شود.", style = MaterialTheme.typography.bodySmall,
+        Text("دستیار هوشمند داخلی با مدل GLM؛ تنظیمات اتصال از بخش مدیریت انجام می‌شود.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -125,17 +145,44 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
 private fun FeatureCard(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(icon, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Text(icon, fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
+                }
             }
-            Text("‹", fontSize = 24.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("‹", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, subtitle: String, icon: String = "⚙") {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = RoundedCornerShape(17.dp), color = Color.White.copy(alpha = 0.14f)) {
+                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    Text(icon, fontSize = 28.sp, color = Color.White)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
+            }
         }
     }
 }
@@ -339,6 +386,114 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
 }
 
 @Composable
+private fun ManagementPage(onOpenAi: () -> Unit, onOpenWebsite: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        PageHeader("مرکز مدیریت", "تنظیم و کنترل سرویس‌های متصل به حامد AI", "⚙")
+        Text("سرویس‌های اصلی", style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface)
+        FeatureCard("تنظیمات هوش مصنوعی", "مدیریت Cloudflare Gateway و آزمایش اتصال مدل", "✦", onOpenAi)
+        FeatureCard("مدیریت سایت", "اتصال امن وردپرس و تنظیمات انتشار مطالب", "▣", onOpenWebsite)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("✓", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("حفاظت از اطلاعات", style = MaterialTheme.typography.titleSmall)
+                    Text("نشانی سرویس‌ها در حافظه خصوصی و رمز عبور وردپرس به‌صورت رمزگذاری‌شده روی گوشی نگهداری می‌شود.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiSettingsPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("hamed_ai_cloudflare", Context.MODE_PRIVATE) }
+    var workerUrl by remember { mutableStateOf(prefs.getString("worker_url", "") ?: "") }
+    var message by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        PageHeader("تنظیمات هوش مصنوعی", "اتصال امن به مدل GLM-4.7-Flash", "✦")
+        Text("نشانی سرویس", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = workerUrl,
+            onValueChange = { workerUrl = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("نشانی Cloudflare Worker") },
+            placeholder = { Text("https://your-worker.workers.dev") },
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                val value = workerUrl.trim().trimEnd('/')
+                if (value.startsWith("https://") && runCatching { URL(value).host.isNotBlank() }.getOrDefault(false)) {
+                    workerUrl = value
+                    prefs.edit().putString("worker_url", value).apply()
+                    message = "نشانی اتصال ذخیره شد."
+                } else {
+                    message = "نشانی معتبر باید با https:// شروع شود."
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("ذخیره تنظیمات") }
+        OutlinedButton(
+            onClick = {
+                val value = workerUrl.trim().trimEnd('/')
+                if (!value.startsWith("https://")) {
+                    message = "ابتدا نشانی معتبر را وارد و ذخیره کن."
+                } else {
+                    prefs.edit().putString("worker_url", value).apply()
+                    scope.launch {
+                        testing = true
+                        message = try {
+                            withContext(Dispatchers.IO) {
+                                val c = URL(value).openConnection() as HttpURLConnection
+                                try {
+                                    c.connectTimeout = 10000
+                                    c.readTimeout = 10000
+                                    c.requestMethod = "GET"
+                                    val code = c.responseCode
+                                    val text = (if (code in 200..299) c.inputStream else c.errorStream)
+                                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                                    if (code !in 200..299) "Gateway پاسخ ناموفق داد (HTTP $code)."
+                                    else if (JSONObject(text).optString("status") == "ok") "اتصال به Hamed AI Gateway موفق است."
+                                    else "سرور در دسترس است، اما پاسخ وضعیت مورد انتظار را نداد."
+                                } finally { c.disconnect() }
+                            }
+                        } catch (e: Exception) {
+                            "بررسی اتصال ناموفق بود: " + (e.message ?: "خطای ناشناخته")
+                        }
+                        testing = false
+                    }
+                }
+            },
+            enabled = !testing,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (testing) "در حال بررسی..." else "بررسی اتصال") }
+        if (message.isNotBlank()) {
+            Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("نشانی Worker فقط یک‌بار ذخیره می‌شود و با به‌روزرسانی عادی برنامه باقی می‌ماند.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) { Text("بازگشت به مدیریت") }
+    }
+}
+
+@Composable
 private fun WordPressSettingsPage() {
     val context = LocalContext.current
     val prefs = remember { secureWordPressPrefs(context) }
@@ -356,9 +511,10 @@ private fun WordPressSettingsPage() {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("اتصال به وردپرس", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        PageHeader("اتصال به وردپرس", "مدیریت امن سایت و انتشار محتوا", "▣")
+        Text("اطلاعات ورود", style = MaterialTheme.typography.titleMedium)
         Text("از Application Password استفاده کن، نه رمز اصلی حساب وردپرس. اطلاعات اتصال در حافظه رمزگذاری‌شده همین گوشی ذخیره می‌شوند.",
-            style = MaterialTheme.typography.bodySmall)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(siteUrl, { siteUrl = it }, Modifier.fillMaxWidth(),
             label = { Text("نشانی سایت") }, singleLine = true)
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
@@ -459,36 +615,136 @@ private fun RemindersPage() {
     val reminders = remember { mutableStateListOf<Reminder>().apply { addAll(loadReminders(context)) } }
     var title by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    var message by remember { mutableStateOf("") }
+    var showDone by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        message = if (granted) "اجازه اعلان فعال شد." else "اجازه اعلان داده نشد؛ از تنظیمات برنامه آن را فعال کن."
+    }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("یادآوری‌ها", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("یادآوری‌ها فعلاً روی همین گوشی ذخیره می‌شوند.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("عنوان یادآوری") }, singleLine = true)
-        OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("تاریخ و ساعت (مثلاً ۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰)") }, singleLine = true)
-        Button(onClick = {
-            if (title.isNotBlank()) {
-                reminders.add(Reminder(title.trim(), dateTime.trim()))
-                saveReminders(context, reminders)
-                title = ""; dateTime = ""
+    LaunchedEffect(Unit) {
+        reminders.forEach { reminder ->
+            if (!reminder.completed && reminder.triggerAtMillis > System.currentTimeMillis()) {
+                ReminderAlarm.schedule(context, reminder.id, reminder.title, reminder.triggerAtMillis)
             }
-        }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("ثبت یادآوری") }
+        }
+    }
 
-        if (reminders.isEmpty()) Text("هنوز یادآوری‌ای ثبت نکرده‌ای.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(reminders) { index, reminder ->
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(reminder.title, style = MaterialTheme.typography.titleMedium)
-                            if (reminder.dateTime.isNotBlank()) Text(reminder.dateTime,
-                                style = MaterialTheme.typography.bodySmall)
+    fun saveAndSchedule() {
+        saveReminders(context, reminders)
+        reminders.forEach { reminder ->
+            if (!reminder.completed && reminder.triggerAtMillis > System.currentTimeMillis()) {
+                ReminderAlarm.schedule(context, reminder.id, reminder.title, reminder.triggerAtMillis)
+            } else {
+                ReminderAlarm.cancel(context, reminder.id)
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("یادآوری‌ها", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        Text("تاریخ شمسی و ساعت ۲۴ ساعته را وارد کن؛ اعلان در زمان تعیین‌شده نمایش داده می‌شود.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("عنوان یادآوری") }, singleLine = true
+        )
+        OutlinedTextField(
+            value = dateTime, onValueChange = { dateTime = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("تاریخ و ساعت شمسی") },
+            placeholder = { Text("۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰") }, singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val parsed = parseJalaliDateTime(dateTime)
+                    if (title.isBlank()) message = "عنوان یادآوری را وارد کن."
+                    else if (parsed == null) message = "تاریخ یا ساعت معتبر نیست. نمونه: ۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰"
+                    else if (parsed <= System.currentTimeMillis()) message = "زمان یادآوری باید در آینده باشد."
+                    else {
+                        val old = editingId
+                        if (old != null) {
+                            val index = reminders.indexOfFirst { it.id == old }
+                            if (index >= 0) {
+                                ReminderAlarm.cancel(context, old)
+                                reminders[index] = Reminder(old, title.trim(), dateTime.trim(), parsed, false)
+                            }
+                        } else {
+                            reminders.add(Reminder(System.currentTimeMillis(), title.trim(), dateTime.trim(), parsed, false))
                         }
-                        TextButton(onClick = {
-                            reminders.removeAt(index)
-                            saveReminders(context, reminders)
-                        }) { Text("حذف") }
+                        saveAndSchedule()
+                        title = ""; dateTime = ""; editingId = null
+                        message = "یادآوری ذخیره و زمان‌بندی شد."
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text(if (editingId == null) "ثبت یادآوری" else "ذخیره ویرایش") }
+            if (editingId != null) {
+                OutlinedButton(onClick = { editingId = null; title = ""; dateTime = "" }) { Text("انصراف") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else message = "در این نسخه اندروید مجوز جداگانه اعلان لازم نیست."
+            }, modifier = Modifier.weight(1f)) { Text("اجازه اعلان") }
+            OutlinedButton(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val intent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + context.packageName))
+                    try { context.startActivity(intent) }
+                    catch (_: Exception) {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + context.packageName)))
+                    }
+                } else message = "در این نسخه اندروید مجوز ویژه آلارم لازم نیست."
+            }, modifier = Modifier.weight(1f)) { Text("تنظیم آلارم دقیق") }
+        }
+        if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("یادآوری‌های ثبت‌شده", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { showDone = !showDone }) { Text(if (showDone) "نمایش همه" else "نمایش انجام‌شده‌ها") }
+        }
+        val visible = (if (showDone) reminders.filter { it.completed } else reminders).sortedBy { it.triggerAtMillis }
+        if (visible.isEmpty()) {
+            Text(if (showDone) "یادآوری انجام‌شده‌ای وجود ندارد." else "هنوز یادآوری فعالی ثبت نکرده‌ای.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                itemsIndexed(visible, key = { _, item -> item.id }) { _, reminder ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = reminder.completed, onCheckedChange = { checked ->
+                                    val index = reminders.indexOfFirst { it.id == reminder.id }
+                                    if (index >= 0) {
+                                        reminders[index] = reminder.copy(completed = checked)
+                                        if (checked) ReminderAlarm.cancel(context, reminder.id)
+                                        saveAndSchedule()
+                                    }
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(reminder.title, style = MaterialTheme.typography.titleMedium,
+                                        color = if (reminder.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                    Text(reminder.dateTime, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = {
+                                    editingId = reminder.id; title = reminder.title; dateTime = reminder.dateTime
+                                    showDone = false
+                                }) { Text("ویرایش") }
+                                TextButton(onClick = {
+                                    ReminderAlarm.cancel(context, reminder.id)
+                                    reminders.removeAll { it.id == reminder.id }
+                                    saveReminders(context, reminders)
+                                    message = "یادآوری حذف شد."
+                                }) { Text("حذف") }
+                            }
+                        }
                     }
                 }
             }
@@ -496,21 +752,109 @@ private fun RemindersPage() {
     }
 }
 
+private fun normalizeDigits(value: String): String {
+    val persian = "۰۱۲۳۴۵۶۷۸۹"
+    val arabic = "٠١٢٣٤٥٦٧٨٩"
+    return value.map { ch ->
+        when {
+            ch in persian -> ('0'.code + persian.indexOf(ch)).toChar()
+            ch in arabic -> ('0'.code + arabic.indexOf(ch)).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+}
+
+private fun parseJalaliDateTime(input: String): Long? {
+    return try {
+        val normalized = normalizeDigits(input).trim()
+        val parts = normalized.split(Regex("\\s*[-–—]\\s*"), limit = 2)
+        if (parts.size != 2) return null
+        val date = parts[0].trim().split('/')
+        val time = parts[1].trim().split(':')
+        if (date.size != 3 || time.size != 2) return null
+        val jy = date[0].toInt(); val jm = date[1].toInt(); val jd = date[2].toInt()
+        val hour = time[0].toInt(); val minute = time[1].toInt()
+        if (jy !in 1300..1500 || jm !in 1..12 || jd !in 1..31 || hour !in 0..23 || minute !in 0..59) return null
+        val g = jalaliToGregorian(jy, jm, jd) ?: return null
+        val cal = java.util.Calendar.getInstance()
+        cal.clear()
+        cal.set(g[0], g[1] - 1, g[2], hour, minute, 0)
+        cal.timeInMillis
+    } catch (_: Exception) { null }
+}
+
+private fun jalaliToGregorian(jyInput: Int, jm: Int, jd: Int): IntArray? {
+    if (jm !in 1..12 || jd < 1) return null
+    val jy = jyInput + 1595
+    var days = -355668 + 365 * jy + (jy / 33) * 8 + ((jy % 33 + 3) / 4) + jd
+    days += if (jm < 7) (jm - 1) * 31 else (jm - 7) * 30 + 186
+    var gy = 400 * (days / 146097)
+    days %= 146097
+    if (days > 36524) {
+        gy += 100 * ((days - 1) / 36524)
+        days = (days - 1) % 36524
+        if (days >= 365) days++
+    }
+    gy += 4 * (days / 1461)
+    days %= 1461
+    if (days > 365) {
+        gy += (days - 1) / 365
+        days = (days - 1) % 365
+    }
+    var gd = days + 1
+    val leap = (gy % 4 == 0 && gy % 100 != 0) || gy % 400 == 0
+    val monthDays = intArrayOf(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    var gm = 0
+    while (gm < 12 && gd > monthDays[gm]) { gd -= monthDays[gm]; gm++ }
+    if (gm !in 0..11) return null
+    if (jm <= 6 && jd > 31 || jm in 7..11 && jd > 30) return null
+    if (jm == 12 && jd > 30) return null
+    if (jm == 12 && jd == 30) {
+        val nextYear = jalaliToGregorian(jyInput + 1, 1, 1) ?: return null
+        val candidate = java.util.Calendar.getInstance()
+        candidate.clear()
+        candidate.set(gy, gm, gd)
+        candidate.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        if (candidate.get(java.util.Calendar.YEAR) != nextYear[0] ||
+            candidate.get(java.util.Calendar.MONTH) + 1 != nextYear[1] ||
+            candidate.get(java.util.Calendar.DAY_OF_MONTH) != nextYear[2]) return null
+    }
+    return intArrayOf(gy, gm + 1, gd)
+}
+ 
 private fun loadReminders(context: Context): List<Reminder> {
     return try {
-        val raw = context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
-            .getString("reminders", "[]") ?: "[]"
+        val prefs = context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
+        val raw = prefs.getString("reminders", "[]") ?: "[]"
         val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            Reminder(item.optString("title"), item.optString("dateTime"))
+        val migrated = (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            val title = item.optString("title", "").trim()
+            val dateTime = item.optString("dateTime", "").trim()
+            if (title.isBlank()) return@mapNotNull null
+            val id = item.optLong("id", 0L).takeIf { it != 0L } ?: (System.currentTimeMillis() + i)
+            val trigger = item.optLong("triggerAtMillis", 0L).takeIf { it > 0L }
+                ?: parseJalaliDateTime(dateTime) ?: 0L
+            Reminder(id, title, dateTime, trigger, item.optBoolean("completed", false))
         }
+        val needsMigration = (0 until array.length()).any { i ->
+            val item = array.optJSONObject(i)
+            item != null && (!item.has("id") || !item.has("triggerAtMillis") || !item.has("completed"))
+        }
+        if (needsMigration) saveReminders(context, migrated)
+        migrated
     } catch (_: Exception) { emptyList() }
 }
 
 private fun saveReminders(context: Context, reminders: List<Reminder>) {
     val array = JSONArray()
-    reminders.forEach { array.put(JSONObject().put("title", it.title).put("dateTime", it.dateTime)) }
+    reminders.forEach {
+        array.put(JSONObject().put("id", it.id).put("title", it.title)
+            .put("dateTime", it.dateTime).put("triggerAtMillis", it.triggerAtMillis)
+            .put("completed", it.completed))
+    }
     context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
         .edit().putString("reminders", array.toString()).apply()
 }
+
+
