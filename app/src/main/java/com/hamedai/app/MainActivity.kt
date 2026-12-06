@@ -145,17 +145,44 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
 private fun FeatureCard(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(icon, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Text(icon, fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
+                }
             }
-            Text("‹", fontSize = 24.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("‹", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, subtitle: String, icon: String = "⚙") {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = RoundedCornerShape(17.dp), color = Color.White.copy(alpha = 0.14f)) {
+                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    Text(icon, fontSize = 28.sp, color = Color.White)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
+            }
         }
     }
 }
@@ -362,22 +389,27 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
 private fun ManagementPage(onOpenAi: () -> Unit, onOpenWebsite: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("مدیریت", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary)
-        Text("تنظیمات اتصال و سرویس‌های اصلی حامد AI", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FeatureCard("تنظیمات هوش مصنوعی", "نشانی Cloudflare Gateway و بررسی ارتباط مدل", "✦", onOpenAi)
-        FeatureCard("مدیریت سایت", "اتصال وردپرس، اطلاعات ورود و تنظیمات انتشار", "▣", onOpenWebsite)
+        PageHeader("مرکز مدیریت", "تنظیم و کنترل سرویس‌های متصل به حامد AI", "⚙")
+        Text("سرویس‌های اصلی", style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface)
+        FeatureCard("تنظیمات هوش مصنوعی", "مدیریت Cloudflare Gateway و آزمایش اتصال مدل", "✦", onOpenAi)
+        FeatureCard("مدیریت سایت", "اتصال امن وردپرس و تنظیمات انتشار مطالب", "▣", onOpenWebsite)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         ) {
-            Text(
-                "اطلاعات اتصال در حافظه خصوصی برنامه ذخیره می‌شوند. رمز وردپرس در فضای رمزگذاری‌شده گوشی نگهداری می‌شود.",
-                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall
-            )
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("✓", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("حفاظت از اطلاعات", style = MaterialTheme.typography.titleSmall)
+                    Text("نشانی سرویس‌ها در حافظه خصوصی و رمز عبور وردپرس به‌صورت رمزگذاری‌شده روی گوشی نگهداری می‌شود.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -395,9 +427,8 @@ private fun AiSettingsPage(onBack: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("تنظیمات هوش مصنوعی", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("مدل فعال: GLM-4.7-Flash از طریق Cloudflare Workers AI",
-            style = MaterialTheme.typography.bodyMedium)
+        PageHeader("تنظیمات هوش مصنوعی", "اتصال امن به مدل GLM-4.7-Flash", "✦")
+        Text("نشانی سرویس", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = workerUrl,
             onValueChange = { workerUrl = it },
@@ -480,9 +511,10 @@ private fun WordPressSettingsPage() {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("مدیریت سایت و اتصال وردپرس", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        PageHeader("اتصال به وردپرس", "مدیریت امن سایت و انتشار محتوا", "▣")
+        Text("اطلاعات ورود", style = MaterialTheme.typography.titleMedium)
         Text("از Application Password استفاده کن، نه رمز اصلی حساب وردپرس. اطلاعات اتصال در حافظه رمزگذاری‌شده همین گوشی ذخیره می‌شوند.",
-            style = MaterialTheme.typography.bodySmall)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(siteUrl, { siteUrl = it }, Modifier.fillMaxWidth(),
             label = { Text("نشانی سایت") }, singleLine = true)
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
