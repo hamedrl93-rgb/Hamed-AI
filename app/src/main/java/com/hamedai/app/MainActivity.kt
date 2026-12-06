@@ -42,7 +42,7 @@ import org.json.JSONObject
 
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
-private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String)
+private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "")
 private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStatus: List<String>)
 
 private enum class AppPage(val title: String) {
@@ -284,6 +284,10 @@ private fun NewsRoomPage() {
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("برای دریافت خبرهای تازه، دکمه دریافت اخبار را بزن.") }
     var selectedCategory by remember { mutableStateOf("همه") }
+    var rewriteArticle by remember { mutableStateOf<NewsArticle?>(null) }
+    var rewrittenText by remember { mutableStateOf("") }
+    var rewriting by remember { mutableStateOf(false) }
+    var rewriteMessage by remember { mutableStateOf("") }
     val categories = listOf("همه", "سیاسی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -291,7 +295,7 @@ private fun NewsRoomPage() {
         Button(onClick = {
             scope.launch {
                 loading = true
-                message = "در حال دریافت خبرها از فیدهای خبری..."
+                message = "در حال دریافت خبرها از منابع خبری و خبر فارسی..."
                 try {
                     val result = withContext(Dispatchers.IO) { fetchGilanNewsRss() }
                     articles = result.articles
@@ -319,10 +323,7 @@ private fun NewsRoomPage() {
                 }
             }
         } else visible.forEach { article ->
-            Card(Modifier.fillMaxWidth().clickable {
-                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) }
-                catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." }
-            }, shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(3.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(3.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) {
@@ -334,8 +335,12 @@ private fun NewsRoomPage() {
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     Text(article.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(article.published + "  •  مشاهده خبر کامل ↗", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary)
+                    if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
+                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text("بازنویسی برای ابریشم پرس") }
+                    }
                 }
             }
         }
@@ -349,12 +354,103 @@ private fun NewsRoomPage() {
                 repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Text("خبرها از RSS گردآوری می‌شوند. لمس هر کارت، متن کامل را در وب‌سایت ناشر باز می‌کند. بازنویسی و ارسال به تلگرام در مرحله بعد اضافه خواهد شد.",
+        Text("خبرها از منابع RSS و صفحه اخبار گیلان خبر فارسی گردآوری می‌شوند. بازنویسی با هوش مصنوعی بر اساس اطلاعات و خلاصه موجود انجام می‌شود؛ پیش از انتشار متن را بررسی کن. ارسال تلگرامی فعال نیست.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val articleForRewrite = rewriteArticle
+    if (articleForRewrite != null) {
+        AlertDialog(
+            onDismissRequest = { if (!rewriting) rewriteArticle = null },
+            title = { Text("بازنویسی برای ابریشم پرس") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(articleForRewrite.title, style = MaterialTheme.typography.titleSmall)
+                    if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
+                    else OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
+                    if (rewriting) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                if (rewrittenText.isNotBlank()) TextButton(onClick = {
+                    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clip.setPrimaryClip(ClipData.newPlainText("خبر ابریشم پرس", rewrittenText))
+                    rewriteMessage = "متن خبر کپی شد."
+                }) { Text("کپی متن") }
+                else TextButton(enabled = !rewriting, onClick = {
+                    scope.launch {
+                        rewriting = true
+                        rewriteMessage = "در حال دریافت متن پیشنهادی از هوش مصنوعی..."
+                        try {
+                            val sourceFacts = listOf(
+                                "عنوان: ${articleForRewrite.title}",
+                                "منبع درج‌شده: ${articleForRewrite.source}",
+                                "زمان انتشار: ${articleForRewrite.published}",
+                                "خلاصه در دسترس: ${articleForRewrite.summary.ifBlank { "در صفحه گردآوری خبر، خلاصه‌ای ارائه نشده است." }}",
+                                "نشانی منبع: ${articleForRewrite.link}"
+                            ).joinToString("\\n")
+                            val prompt = """تو دبیر تحریریه کانال خبری ابریشم پرس هستی. خبر زیر را به فارسی روان و حرفه‌ای در قالب قابل انتشار در کانال بازنویسی کن.
+فقط از اطلاعات موجود استفاده کن؛ هیچ نام، عدد، نقل‌قول، زمان، مکان یا جزئیات تازه‌ای نساز. اگر خلاصه خبر برای نگارش متن کافی نیست، صریحاً اعلام کن که اطلاعات کافی نیست و متن را با حدس تکمیل نکن.
+خروجی شامل تیتر خبری، لید کوتاه و متن خبر باشد. منبع را در پایان با نام رسانه درج کن. امضای ثابت:
+ــــــــــــــــــــ
+بله
+🆔 https://ble.ir/abrishampress
+تلگرام
+🆔 https://t.me/abrishampress
+
+اطلاعات منبع:
+$sourceFacts"""
+                            rewrittenText = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt) }
+                            rewriteMessage = "پیش‌نویس آماده است؛ پیش از انتشار بررسی و ویرایش کن."
+                        } catch (e: Exception) {
+                            rewriteMessage = "بازنویسی ناموفق بود: ${e.message ?: "خطای نامشخص"}"
+                        } finally { rewriting = false }
+                    }
+                }) { Text(if (rewriting) "در حال بازنویسی..." else "تولید متن خبری") }
+            },
+            dismissButton = { TextButton(onClick = { if (!rewriting) rewriteArticle = null }) { Text("بستن") } }
+        )
     }
 }
 
-private fun fetchGilanNewsRss(): NewsFetchResult {
+private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
+    val connection = URL("https://khabarfarsi.com/city/1080").openConnection() as HttpURLConnection
+    try {
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HamedAI/1.10.3")
+        connection.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        val code = connection.responseCode
+        if (code !in 200..299) throw IllegalStateException("HTTP $code")
+        val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val pattern = Regex("""<a[^>]+href=["'](https?://khabarfarsi\\.com/u/[^"']+|/u/[^"']+)["'][^>]*>(.*?)</a>""", RegexOption.IGNORE_CASE or RegexOption.DOT_MATCHES_ALL)
+        val output = mutableListOf<NewsArticle>()
+        pattern.findAll(html).forEach { match ->
+            val href = match.groupValues[1]
+            val title = cleanNewsHtml(match.groupValues[2])
+            if (title.length < 12 || title.contains("ادامه خبر")) return@forEach
+            val absolute = if (href.startsWith("http")) href else "https://khabarfarsi.com$href"
+            if (output.any { it.link == absolute }) return@forEach
+            val start = (match.range.first - 900).coerceAtLeast(0)
+            val end = (match.range.last + 1100).coerceAtMost(html.length)
+            val contextText = cleanNewsHtml(html.substring(start, end))
+            val excerpt = contextText.replace(title, "").replace("سایر منابع:", "").replace("بازتاب شبکه‌های اجتماعی", "").trim()
+                .split(Regex("\\s{2,}|(?=سایر منابع)")).firstOrNull().orEmpty().take(360).trim()
+            output.add(NewsArticle(title, absolute, "خبر فارسی / رسانه گردآورنده", "", "اجتماعی", excerpt))
+        }
+        return output.distinctBy { it.link }.take(60) to code
+    } finally { connection.disconnect() }
+}
+
+private fun cleanNewsHtml(value: String): String {
+    return value.replace(Regex("""(?is)<script.*?</script>|<style.*?</style>"""), " ")
+        .replace(Regex("""(?i)<br\\s*/?>|</p>|</div>|</li>"""), " ")
+        .replace(Regex("""<[^>]+>"""), " ")
+        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
+        .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
+        .replace(Regex("""\\s+"""), " ").trim()
+}
+
     // چند منبع مستقل؛ خرابی یا محدودیت یک سایت، دریافت از بقیه را متوقف نمی‌کند.
     val feeds = listOf(
         Triple("خبرآنلاین گیلان", "https://www.khabaronline.ir/rss/tp/114", "اجتماعی"),
@@ -430,6 +526,11 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
             statuses.add("${feed.first}: خطای اتصال/خواندن")
         } finally { connection?.disconnect() }
     }
+    try {
+        val kh = fetchKhabarfarsiGilan()
+        results.addAll(kh.first)
+        statuses.add("خبر فارسی گیلان: ${kh.first.size} خبر")
+    } catch (e: Exception) { statuses.add("خبر فارسی گیلان: خطای دریافت") }
     val unique = results.distinctBy { it.link }.sortedByDescending { it.published }.take(100)
     return NewsFetchResult(unique, statuses)
 }
@@ -440,7 +541,7 @@ private fun loadCachedNews(context: Context): List<NewsArticle> = try {
     (0 until array.length()).mapNotNull { i ->
         val item = array.optJSONObject(i) ?: return@mapNotNull null
         NewsArticle(item.optString("title"), item.optString("link"), item.optString("source"),
-            item.optString("published"), item.optString("category"))
+            item.optString("published"), item.optString("category"), item.optString("summary"))
     }
 } catch (_: Exception) { emptyList() }
 
@@ -448,7 +549,7 @@ private fun saveCachedNews(context: Context, articles: List<NewsArticle>) {
     val array = JSONArray()
     articles.take(100).forEach { a ->
         array.put(JSONObject().put("title", a.title).put("link", a.link).put("source", a.source)
-            .put("published", a.published).put("category", a.category))
+            .put("published", a.published).put("category", a.category).put("summary", a.summary))
     }
     context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).edit().putString("articles", array.toString()).apply()
 }
