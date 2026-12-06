@@ -65,7 +65,7 @@ private fun HamedAiApp() {
         NavigationBar {
             listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS).forEach { item ->
                 NavigationBarItem(
-                    selected = page == item, onClick = { if (item == AppPage.AI) openChatGPT(context) else page = item },
+                    selected = page == item, onClick = { page = item },
                     icon = { Text(when (item) {
                         AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; else -> "◷"
                     }, fontSize = 20.sp) },
@@ -80,7 +80,7 @@ private fun HamedAiApp() {
         ) {
             when (page) {
                 AppPage.HOME -> HomePage(onOpen = { if (it == AppPage.AI) openChatGPT(context) else page = it })
-                AppPage.AI -> FeaturePage("دستیار هوشمند", listOf("برای گفت‌وگو، ChatGPT باز می‌شود."))
+                AppPage.AI -> AiChatPage()
                 AppPage.REMINDERS -> RemindersPage()
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
@@ -116,7 +116,7 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
         FeatureCard("مدیریت سایت", "ابزارهای مدیریت وب‌سایت و انتشار محتوا", "▣") { onOpen(AppPage.WEBSITE) }
         FeatureCard("ابزار خبرنگاری", "خبر، تیتر، لید، کپشن و تبدیل صوت به متن", "✎") { onOpen(AppPage.JOURNALISM) }
         FeatureCard("فناوری اطلاعات", "عیب‌یابی، شبکه و پشتیبانی IT", "⌘") { onOpen(AppPage.IT) }
-        Text("برای گفت‌وگو با هوش مصنوعی، بخش دستیار را انتخاب کن تا ChatGPT باز شود.", style = MaterialTheme.typography.bodySmall,
+        Text("دستیار هوشمند داخلی با مدل GLM؛ برای شروع، نشانی Cloudflare Worker را در بخش دستیار ثبت کن.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
