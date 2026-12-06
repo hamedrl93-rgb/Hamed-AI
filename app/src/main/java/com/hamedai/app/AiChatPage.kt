@@ -123,13 +123,14 @@ internal fun AiChatPage() {
                     status = "ابتدا نشانی Cloudflare Worker را ذخیره کن."
                 } else if (prompt.isNotBlank() && !busy) {
                     messages.add(AiChatMessage("user", prompt))
+                    val history = messages.toList()
                     input = ""
                     busy = true
                     status = "در حال ارتباط با مدل..."
                     scope.launch {
                         try {
                             val answer = withContext(Dispatchers.IO) {
-                                requestCloudflareAi(endpoint, messages.toList())
+                                requestCloudflareAi(endpoint, history)
                             }
                             messages.add(AiChatMessage("assistant", answer))
                             status = "پاسخ دریافت شد."
