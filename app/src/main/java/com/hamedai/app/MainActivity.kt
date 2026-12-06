@@ -423,7 +423,7 @@ private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
         val code = connection.responseCode
         if (code !in 200..299) throw IllegalStateException("HTTP $code")
         val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val pattern = Regex("""<a[^>]+href=["'](https?://khabarfarsi\\.com/u/[^"']+|/u/[^"']+)["'][^>]*>(.*?)</a>""", RegexOption.IGNORE_CASE or RegexOption.DOT_MATCHES_ALL)
+        val pattern = Regex("""<a[^>]+href=["'](https?://khabarfarsi\\.com/u/[^"']+|/u/[^"']+)["'][^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         val output = mutableListOf<NewsArticle>()
         pattern.findAll(html).forEach { match ->
             val href = match.groupValues[1]
@@ -431,9 +431,8 @@ private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
             if (title.length < 12 || title.contains("ادامه خبر")) return@forEach
             val absolute = if (href.startsWith("http")) href else "https://khabarfarsi.com$href"
             if (output.any { it.link == absolute }) return@forEach
-            val start = (match.range.first - 900).coerceAtLeast(0)
             val end = (match.range.last + 1100).coerceAtMost(html.length)
-            val contextText = cleanNewsHtml(html.substring(start, end))
+            val contextText = cleanNewsHtml(html.substring(match.range.last, end))
             val excerpt = contextText.replace(title, "").replace("سایر منابع:", "").replace("بازتاب شبکه‌های اجتماعی", "").trim()
                 .split(Regex("\\s{2,}|(?=سایر منابع)")).firstOrNull().orEmpty().take(360).trim()
             output.add(NewsArticle(title, absolute, "خبر فارسی / رسانه گردآورنده", "", "اجتماعی", excerpt))
@@ -451,6 +450,7 @@ private fun cleanNewsHtml(value: String): String {
         .replace(Regex("""\\s+"""), " ").trim()
 }
 
+private fun fetchGilanNewsRss(): NewsFetchResult {
     // چند منبع مستقل؛ خرابی یا محدودیت یک سایت، دریافت از بقیه را متوقف نمی‌کند.
     val feeds = listOf(
         Triple("خبرآنلاین گیلان", "https://www.khabaronline.ir/rss/tp/114", "اجتماعی"),
