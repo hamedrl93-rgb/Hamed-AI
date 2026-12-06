@@ -38,7 +38,7 @@ import androidx.compose.ui.text.TextRange
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class Reminder(val title: String, val dateTime: String)
+private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
 
 private enum class AppPage(val title: String) {
@@ -459,36 +459,129 @@ private fun RemindersPage() {
     val reminders = remember { mutableStateListOf<Reminder>().apply { addAll(loadReminders(context)) } }
     var title by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    var message by remember { mutableStateOf("") }
+    var showDone by remember { mutableStateOf(false) }
+    val activity = context as? android.app.Activity
+    val notificationPermission = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        message = if (granted) "اجازه اعلان فعال شد." else "اجازه اعلان داده نشد؛ از تنظیمات برنامه آن را فعال کن."
+    }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("یادآوری‌ها", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("یادآوری‌ها فعلاً روی همین گوشی ذخیره می‌شوند.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("عنوان یادآوری") }, singleLine = true)
-        OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("تاریخ و ساعت (مثلاً ۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰)") }, singleLine = true)
-        Button(onClick = {
-            if (title.isNotBlank()) {
-                reminders.add(Reminder(title.trim(), dateTime.trim()))
-                saveReminders(context, reminders)
-                title = ""; dateTime = ""
+    fun saveAndSchedule() {
+        saveReminders(context, reminders)
+        reminders.forEach { reminder ->
+            if (!reminder.completed && reminder.triggerAtMillis > System.currentTimeMillis()) {
+                ReminderAlarm.schedule(context, reminder.id, reminder.title, reminder.triggerAtMillis)
+            } else {
+                ReminderAlarm.cancel(context, reminder.id)
             }
-        }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("ثبت یادآوری") }
+        }
+    }
 
-        if (reminders.isEmpty()) Text("هنوز یادآوری‌ای ثبت نکرده‌ای.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(reminders) { index, reminder ->
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(reminder.title, style = MaterialTheme.typography.titleMedium)
-                            if (reminder.dateTime.isNotBlank()) Text(reminder.dateTime,
-                                style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("یادآوری‌ها", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        Text("تاریخ شمسی و ساعت ۲۴ ساعته را وارد کن؛ اعلان در زمان تعیین‌شده نمایش داده می‌شود.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("عنوان یادآوری") }, singleLine = true
+        )
+        OutlinedTextField(
+            value = dateTime, onValueChange = { dateTime = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("تاریخ و ساعت شمسی") },
+            placeholder = { Text("۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰") }, singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val parsed = parseJalaliDateTime(dateTime)
+                    if (title.isBlank()) message = "عنوان یادآوری را وارد کن."
+                    else if (parsed == null) message = "تاریخ یا ساعت معتبر نیست. نمونه: ۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰"
+                    else if (parsed <= System.currentTimeMillis()) message = "زمان یادآوری باید در آینده باشد."
+                    else {
+                        val old = editingId
+                        if (old != null) {
+                            val index = reminders.indexOfFirst { it.id == old }
+                            if (index >= 0) {
+                                ReminderAlarm.cancel(context, old)
+                                reminders[index] = Reminder(old, title.trim(), dateTime.trim(), parsed, false)
+                            }
+                        } else {
+                            reminders.add(Reminder(System.currentTimeMillis(), title.trim(), dateTime.trim(), parsed, false))
                         }
-                        TextButton(onClick = {
-                            reminders.removeAt(index)
-                            saveReminders(context, reminders)
-                        }) { Text("حذف") }
+                        saveAndSchedule()
+                        title = ""; dateTime = ""; editingId = null
+                        message = "یادآوری ذخیره و زمان‌بندی شد."
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text(if (editingId == null) "ثبت یادآوری" else "ذخیره ویرایش") }
+            if (editingId != null) {
+                OutlinedButton(onClick = { editingId = null; title = ""; dateTime = "" }) { Text("انصراف") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else message = "در این نسخه اندروید مجوز جداگانه اعلان لازم نیست."
+            }, modifier = Modifier.weight(1f)) { Text("اجازه اعلان") }
+            OutlinedButton(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val intent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + context.packageName))
+                    try { context.startActivity(intent) }
+                    catch (_: Exception) {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + context.packageName)))
+                    }
+                } else message = "در این نسخه اندروید مجوز ویژه آلارم لازم نیست."
+            }, modifier = Modifier.weight(1f)) { Text("تنظیم آلارم دقیق") }
+        }
+        if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("یادآوری‌های ثبت‌شده", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { showDone = !showDone }) { Text(if (showDone) "نمایش همه" else "نمایش انجام‌شده‌ها") }
+        }
+        val visible = reminders.filter { it.completed == showDone }.sortedBy { it.triggerAtMillis }
+        if (visible.isEmpty()) {
+            Text(if (showDone) "یادآوری انجام‌شده‌ای وجود ندارد." else "هنوز یادآوری فعالی ثبت نکرده‌ای.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                itemsIndexed(visible, key = { _, item -> item.id }) { _, reminder ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = reminder.completed, onCheckedChange = { checked ->
+                                    val index = reminders.indexOfFirst { it.id == reminder.id }
+                                    if (index >= 0) {
+                                        reminders[index] = reminder.copy(completed = checked)
+                                        if (checked) ReminderAlarm.cancel(context, reminder.id)
+                                        saveAndSchedule()
+                                    }
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(reminder.title, style = MaterialTheme.typography.titleMedium,
+                                        color = if (reminder.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                    Text(reminder.dateTime, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = {
+                                    editingId = reminder.id; title = reminder.title; dateTime = reminder.dateTime
+                                    showDone = false
+                                }) { Text("ویرایش") }
+                                TextButton(onClick = {
+                                    ReminderAlarm.cancel(context, reminder.id)
+                                    reminders.removeAll { it.id == reminder.id }
+                                    saveReminders(context, reminders)
+                                    message = "یادآوری حذف شد."
+                                }) { Text("حذف") }
+                            }
+                        }
                     }
                 }
             }
@@ -496,17 +589,97 @@ private fun RemindersPage() {
     }
 }
 
+private fun normalizeDigits(value: String): String {
+    val persian = "۰۱۲۳۴۵۶۷۸۹"
+    val arabic = "٠١٢٣٤٥٦٧٨٩"
+    return value.map { ch ->
+        when {
+            ch in persian -> ('0'.code + persian.indexOf(ch)).toChar()
+            ch in arabic -> ('0'.code + arabic.indexOf(ch)).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+}
+
+private fun parseJalaliDateTime(input: String): Long? {
+    return try {
+        val normalized = normalizeDigits(input).trim()
+        val parts = normalized.split(Regex("\\s*[-–—]\\s*"), limit = 2)
+        if (parts.size != 2) return null
+        val date = parts[0].trim().split('/')
+        val time = parts[1].trim().split(':')
+        if (date.size != 3 || time.size != 2) return null
+        val jy = date[0].toInt(); val jm = date[1].toInt(); val jd = date[2].toInt()
+        val hour = time[0].toInt(); val minute = time[1].toInt()
+        if (jy !in 1300..1500 || jm !in 1..12 || jd !in 1..31 || hour !in 0..23 || minute !in 0..59) return null
+        val g = jalaliToGregorian(jy, jm, jd) ?: return null
+        val cal = java.util.Calendar.getInstance()
+        cal.clear()
+        cal.set(g[0], g[1] - 1, g[2], hour, minute, 0)
+        cal.timeInMillis
+    } catch (_: Exception) { null }
+}
+
+private fun jalaliToGregorian(jyInput: Int, jm: Int, jd: Int): IntArray? {
+    if (jm !in 1..12 || jd < 1) return null
+    val jy = jyInput + 1595
+    var days = -355668 + 365 * jy + (jy / 33) * 8 + ((jy % 33 + 3) / 4) + jd
+    days += if (jm < 7) (jm - 1) * 31 else (jm - 7) * 30 + 186
+    var gy = 400 * (days / 146097)
+    days %= 146097
+    if (days > 36524) {
+        gy += 100 * ((days - 1) / 36524)
+        days = (days - 1) % 36524
+        if (days >= 365) days++
+    }
+    gy += 4 * (days / 1461)
+    days %= 1461
+    if (days > 365) {
+        gy += (days - 1) / 365
+        days = (days - 1) % 365
+    }
+    var gd = days + 1
+    val leap = (gy % 4 == 0 && gy % 100 != 0) || gy % 400 == 0
+    val monthDays = intArrayOf(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    var gm = 0
+    while (gm < 12 && gd > monthDays[gm]) { gd -= monthDays[gm]; gm++ }
+    if (gm !in 0..11) return null
+    if (jm <= 6 && jd > 31 || jm in 7..11 && jd > 30) return null
+    if (jm == 12 && jd > 30) return null
+    return intArrayOf(gy, gm + 1, gd)
+}
+ 
 private fun loadReminders(context: Context): List<Reminder> {
     return try {
-        val raw = context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
-            .getString("reminders", "[]") ?: "[]"
+        val prefs = context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
+        val raw = prefs.getString("reminders", "[]") ?: "[]"
         val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            Reminder(item.optString("title"), item.optString("dateTime"))
+        val migrated = (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            val title = item.optString("title", "").trim()
+            val dateTime = item.optString("dateTime", "").trim()
+            if (title.isBlank()) return@mapNotNull null
+            val id = item.optLong("id", 0L).takeIf { it != 0L } ?: (System.currentTimeMillis() + i)
+            val trigger = item.optLong("triggerAtMillis", 0L).takeIf { it > 0L }
+                ?: parseJalaliDateTime(dateTime) ?: 0L
+            Reminder(id, title, dateTime, trigger, item.optBoolean("completed", false))
         }
+        if (migrated.any { !JSONObject().has("id") }) saveReminders(context, migrated)
+        migrated
     } catch (_: Exception) { emptyList() }
 }
+
+private fun saveReminders(context: Context, reminders: List<Reminder>) {
+    val array = JSONArray()
+    reminders.forEach {
+        array.put(JSONObject().put("id", it.id).put("title", it.title)
+            .put("dateTime", it.dateTime).put("triggerAtMillis", it.triggerAtMillis)
+            .put("completed", it.completed))
+    }
+    context.getSharedPreferences("hamed_ai", Context.MODE_PRIVATE)
+        .edit().putString("reminders", array.toString()).apply()
+}
+
 
 private fun saveReminders(context: Context, reminders: List<Reminder>) {
     val array = JSONArray()
