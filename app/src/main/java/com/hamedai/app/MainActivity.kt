@@ -55,16 +55,25 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme(
                     colorScheme = lightColorScheme(
-                        primary = Color(0xFF123B5D),
+                        primary = Color(0xFF073B70),
                         onPrimary = Color.White,
-                        secondary = Color(0xFF0F9D9A),
+                        secondary = Color(0xFF08B9C9),
                         onSecondary = Color.White,
-                        tertiary = Color(0xFF36B7C7),
-                        background = Color(0xFFF3F7FA),
-                        surface = Color.White,
-                        surfaceVariant = Color(0xFFE8F1F5),
-                        secondaryContainer = Color(0xFFE1F2F3),
-                        onSecondaryContainer = Color(0xFF123B5D)
+                        tertiary = Color(0xFF20C6D5),
+                        background = Color(0xFFF0F7FF),
+                        surface = Color(0xFFFCFDFF),
+                        surfaceVariant = Color(0xFFE4F2FC),
+                        secondaryContainer = Color(0xFFDDF7FA),
+                        onSecondaryContainer = Color(0xFF073B70),
+                        onSurface = Color(0xFF102B50),
+                        onSurfaceVariant = Color(0xFF60758F)
+                    ),
+                    shapes = Shapes(
+                        extraSmall = RoundedCornerShape(12.dp),
+                        small = RoundedCornerShape(16.dp),
+                        medium = RoundedCornerShape(22.dp),
+                        large = RoundedCornerShape(28.dp),
+                        extraLarge = RoundedCornerShape(32.dp)
                     )
                 ) { HamedAiApp() }
             }
@@ -74,21 +83,56 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HamedAiApp() {
-    val context = LocalContext.current
     var page by remember { mutableStateOf(AppPage.HOME) }
-    Scaffold(bottomBar = {
-        NavigationBar {
-            listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS, AppPage.MANAGEMENT).forEach { item ->
-                NavigationBarItem(
-                    selected = page == item, onClick = { page = item },
-                    icon = { Text(when (item) {
-                        AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; AppPage.REMINDERS -> "◷"; else -> "⚙"
-                    }, fontSize = 20.sp) },
-                    label = { Text(item.title) }
-                )
+    val navItems = listOf(AppPage.MANAGEMENT, AppPage.REMINDERS, AppPage.AI, AppPage.HOME)
+    val selected = when (page) {
+        AppPage.AI_SETTINGS, AppPage.WEBSITE -> AppPage.MANAGEMENT
+        else -> page
+    }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = Color.White,
+                shadowElevation = 12.dp
+            ) {
+                Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    navItems.forEach { item ->
+                        val active = selected == item
+                        val label = when(item) {
+                            AppPage.MANAGEMENT -> "مدیریت"
+                            AppPage.REMINDERS -> "یادآوری‌ها"
+                            AppPage.AI -> "دستیار هوشمند"
+                            else -> "خانه"
+                        }
+                        val glyph = when(item) {
+                            AppPage.MANAGEMENT -> "⚙"
+                            AppPage.REMINDERS -> "◷"
+                            AppPage.AI -> "✦"
+                            else -> "⌂"
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f).height(62.dp).clickable { page = item },
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent
+                        ) {
+                            Column(Modifier.fillMaxSize().padding(vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center) {
+                                Text(glyph, fontSize = 23.sp,
+                                    color = if (active) Color.White else MaterialTheme.colorScheme.primary)
+                                Text(label, fontSize = 11.sp,
+                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
-    }) { padding ->
+    ) { padding ->
         Surface(
             modifier = Modifier.fillMaxSize().padding(padding),
             color = MaterialTheme.colorScheme.background
@@ -144,34 +188,87 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             occasions = "برای دریافت مناسبت‌های روز، اتصال اینترنت لازم است."
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("حامد AI", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
-        Text("دستیار هوشمند شخصی", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("ساعت محلی دستگاه", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge)
-                Text(clock.ifBlank { "--:--:--" }, color = Color.White, fontSize = 34.sp)
-                Text(calendarDate, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Text("تاریخ شمسی و مناسبت‌ها بر اساس تقویم ایران", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("حامد AI", fontSize = 31.sp, color = MaterialTheme.colorScheme.primary)
+                Text("دستیار هوشمند شخصی", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Surface(shape = RoundedCornerShape(50), color = Color.White, shadowElevation = 5.dp) {
+                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                    Text("♧", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("مناسبت‌های امروز", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text(occasions, style = MaterialTheme.typography.bodyMedium)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(30.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF073B70)),
+            elevation = CardDefaults.cardElevation(7.dp)) {
+            Box(Modifier.fillMaxWidth()) {
+                Text("✦", Modifier.align(Alignment.TopEnd).padding(18.dp), color = Color(0xFF39D4E1), fontSize = 35.sp)
+                Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("▦  ساعت محلی دستگاه", color = Color.White.copy(alpha = .82f), style = MaterialTheme.typography.titleMedium)
+                    Text(clock.ifBlank { "--:--:--" }, color = Color.White, fontSize = 39.sp)
+                    HorizontalDivider(color = Color.White.copy(alpha = .35f))
+                    Text("▦  $calendarDate", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("☀  تاریخ شمسی و مناسبت‌ها بر اساس تقویم ایران",
+                        color = Color.White.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(5.dp)) {
+            Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("▦", color = MaterialTheme.colorScheme.secondary, fontSize = 24.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("مناسبت‌های امروز", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                Text(occasions, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                 Text("منبع: تقویم ایرانی · دریافت آنلاین", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text("چه کاری می‌خواهی انجام بدهی؟", style = MaterialTheme.typography.bodyLarge)
-        FeatureCard("دستیار هوش مصنوعی", "گفت‌وگو و دریافت کمک هوشمند", "✦") { onOpen(AppPage.AI) }
-        FeatureCard("یادآوری‌ها", "ثبت و پیگیری کارها و قرارها", "◷") { onOpen(AppPage.REMINDERS) }
-        FeatureCard("مدیریت", "تنظیمات هوش مصنوعی و مدیریت سایت", "⚙") { onOpen(AppPage.MANAGEMENT) }
-        FeatureCard("ابزار خبرنگاری", "خبر، تیتر، لید، کپشن و تبدیل صوت به متن", "✎") { onOpen(AppPage.JOURNALISM) }
-        FeatureCard("فناوری اطلاعات", "عیب‌یابی، شبکه و پشتیبانی IT", "⌘") { onOpen(AppPage.IT) }
-        Text("دستیار هوشمند داخلی با مدل GLM؛ تنظیمات اتصال از بخش مدیریت انجام می‌شود.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⚡", color = MaterialTheme.colorScheme.secondary, fontSize = 27.sp)
+            Spacer(Modifier.width(7.dp))
+            Text("دسترسی‌های سریع", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(75.dp).height(1.dp).padding(end = 4.dp)) { HorizontalDivider(color = Color(0xFFBBD5E8)) }
+        }
+        val shortcuts = listOf(
+            Triple("مدیریت", "⚙", AppPage.MANAGEMENT),
+            Triple("یادآوری‌ها", "◷", AppPage.REMINDERS),
+            Triple("دستیار هوشمند", "✦", AppPage.AI),
+            Triple("ابزارهای کاربردی", "⚒", AppPage.IT),
+            Triple("اخبار و رسانه", "▤", AppPage.JOURNALISM),
+            Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM)
+        )
+        shortcuts.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (title, icon, destination) ->
+                    Card(Modifier.weight(1f).height(112.dp).clickable { onOpen(destination) },
+                        shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(4.dp)) {
+                        Column(Modifier.fillMaxSize().padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                                    Text(icon, fontSize = 29.sp, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1)
+                        }
+                    }
+                }
+                repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Text("همه ابزارهای حامد AI در یک محیط یکپارچه", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
