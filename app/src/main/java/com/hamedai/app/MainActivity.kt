@@ -443,11 +443,11 @@ private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
 
 private fun cleanNewsHtml(value: String): String {
     return value.replace(Regex("""(?is)<script.*?</script>|<style.*?</style>"""), " ")
-        .replace(Regex("""(?i)<br\\s*/?>|</p>|</div>|</li>"""), " ")
+        .replace(Regex("""(?i)<br\s*/?>|</p>|</div>|</li>"""), " ")
         .replace(Regex("""<[^>]+>"""), " ")
         .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
         .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
-        .replace(Regex("""\\s+"""), " ").trim()
+        .replace(Regex("""\s+"""), " ").trim()
 }
 
 private fun fetchGilanNewsRss(): NewsFetchResult {
