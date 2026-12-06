@@ -42,10 +42,11 @@ import org.json.JSONObject
 
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
+private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String)
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
-    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات")
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس")
 }
 
 class MainActivity : ComponentActivity() {
@@ -149,6 +150,7 @@ private fun HamedAiApp() {
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> ITToolsPage()
+                AppPage.NEWS -> NewsRoomPage()
             }
         }
     }
@@ -243,7 +245,8 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             Triple("دستیار هوشمند", "✦", AppPage.AI),
             Triple("ابزارهای کاربردی", "⚒", AppPage.IT),
             Triple("اخبار و رسانه", "▤", AppPage.JOURNALISM),
-            Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM)
+            Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM),
+            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS)
         )
         shortcuts.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -270,6 +273,140 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
         Text("همه ابزارهای حامد AI در یک محیط یکپارچه", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
+}
+
+@Composable
+private fun NewsRoomPage() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var articles by remember { mutableStateOf(loadCachedNews(context)) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("برای دریافت خبرهای تازه، دکمه دریافت اخبار را بزن.") }
+    var selectedCategory by remember { mutableStateOf("همه") }
+    val categories = listOf("همه", "سیاسی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی")
+    val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader("اتاق خبر ابریشم پرس", "گردآوری خبرهای گیلان و لاهیجان؛ مرحله اول بدون انتشار تلگرامی", "📰")
+        Button(onClick = {
+            scope.launch {
+                loading = true
+                message = "در حال دریافت خبرها از فیدهای خبری..."
+                try {
+                    val fresh = withContext(Dispatchers.IO) { fetchGilanNewsRss() }
+                    articles = fresh
+                    saveCachedNews(context, fresh)
+                    message = fresh.size.toString() + " خبر دریافت شد."
+                } catch (e: Exception) {
+                    message = "دریافت خبر ناموفق بود؛ اتصال اینترنت را بررسی کن. خبرهای قبلی حفظ شده‌اند."
+                }
+                loading = false
+            }
+        }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "در حال دریافت..." else "⟳ دریافت تازه‌ترین اخبار") }
+        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("دسته‌بندی خبرها", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        categories.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { category ->
+                    FilterChip(selected = selectedCategory == category, onClick = { selectedCategory = category },
+                        label = { Text(category) }, modifier = Modifier.weight(1f))
+                }
+                repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (visible.isEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("🗞", fontSize = 34.sp)
+                    Text("هنوز خبری برای نمایش وجود ندارد.", style = MaterialTheme.typography.titleMedium)
+                    Text("با دریافت اخبار، تیتر و منبع خبرها اینجا نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else visible.forEach { article ->
+            Card(Modifier.fillMaxWidth().clickable {
+                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) }
+                catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." }
+            }, shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(3.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) {
+                            Text(article.category, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(article.source, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    Text(article.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(article.published + "  •  مشاهده خبر کامل ↗", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+        Text("خبرها از RSS گردآوری می‌شوند. در این مرحله متن کامل در وب‌سایت ناشر باز می‌شود؛ بازنویسی و ارسال به تلگرام در مرحله بعد اضافه خواهد شد.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun fetchGilanNewsRss(): List<NewsArticle> {
+    val queries = listOf(
+        Pair("گیلان when:1d", "اجتماعی"), Pair("لاهیجان when:1d", "اجتماعی"),
+        Pair("رشت گیلان when:1d", "اجتماعی"), Pair("گیلان سیاست when:1d", "سیاسی"),
+        Pair("گیلان ورزش when:1d", "ورزشی"), Pair("گیلان حوادث when:1d", "حوادث"),
+        Pair("گیلان فرهنگ when:1d", "فرهنگی"), Pair("گیلان اقتصاد when:1d", "اقتصادی")
+    )
+    val results = mutableListOf<NewsArticle>()
+    queries.forEach { pair ->
+        val address = "https://news.google.com/rss/search?q=" + Uri.encode(pair.first) + "&hl=fa&gl=IR&ceid=IR:fa"
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 9000; connection.readTimeout = 12000
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 HamedAI/1.10")
+            if (connection.responseCode !in 200..299) return@forEach
+            val parser = android.util.Xml.newPullParser()
+            parser.setInput(connection.inputStream, "UTF-8")
+            var event = parser.eventType
+            var inItem = false
+            var title = ""; var link = ""; var source = ""; var published = ""
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    org.xmlpull.v1.XmlPullParser.START_TAG -> when (parser.name.lowercase()) {
+                        "item" -> { inItem = true; title = ""; link = ""; source = ""; published = "" }
+                        "title" -> if (inItem) title = parser.nextText().trim()
+                        "link" -> if (inItem) link = parser.nextText().trim()
+                        "source" -> if (inItem) source = parser.nextText().trim()
+                        "pubdate" -> if (inItem) published = parser.nextText().trim()
+                    }
+                    org.xmlpull.v1.XmlPullParser.END_TAG -> if (parser.name.equals("item", true) && inItem) {
+                        if (title.isNotBlank() && link.startsWith("http")) results.add(
+                            NewsArticle(title, link, source.ifBlank { "Google News / ناشر خبر" }, published, pair.second))
+                        inItem = false
+                    }
+                }
+                event = parser.next()
+            }
+        } catch (_: Exception) {
+        } finally { connection.disconnect() }
+    }
+    return results.distinctBy { it.link }.take(100)
+}
+
+private fun loadCachedNews(context: Context): List<NewsArticle> = try {
+    val raw = context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).getString("articles", "[]") ?: "[]"
+    val array = JSONArray(raw)
+    (0 until array.length()).mapNotNull { i ->
+        val item = array.optJSONObject(i) ?: return@mapNotNull null
+        NewsArticle(item.optString("title"), item.optString("link"), item.optString("source"),
+            item.optString("published"), item.optString("category"))
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun saveCachedNews(context: Context, articles: List<NewsArticle>) {
+    val array = JSONArray()
+    articles.take(100).forEach { a ->
+        array.put(JSONObject().put("title", a.title).put("link", a.link).put("source", a.source)
+            .put("published", a.published).put("category", a.category))
+    }
+    context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).edit().putString("articles", array.toString()).apply()
 }
 
 @Composable
