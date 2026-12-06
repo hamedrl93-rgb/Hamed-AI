@@ -43,6 +43,7 @@ import org.json.JSONObject
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
 private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String)
+private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStatus: List<String>)
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
@@ -292,10 +293,10 @@ private fun NewsRoomPage() {
                 loading = true
                 message = "در حال دریافت خبرها از فیدهای خبری..."
                 try {
-                    val fresh = withContext(Dispatchers.IO) { fetchGilanNewsRss() }
-                    articles = fresh
-                    saveCachedNews(context, fresh)
-                    message = fresh.size.toString() + " خبر دریافت شد."
+                    val result = withContext(Dispatchers.IO) { fetchGilanNewsRss() }
+                    articles = result.articles
+                    saveCachedNews(context, result.articles)
+                    message = if (result.articles.isEmpty()) "هیچ خبری دریافت نشد. وضعیت منابع: ${result.feedStatus.joinToString(" | ")}" else "${result.articles.size} خبر دریافت شد. وضعیت منابع: ${result.feedStatus.joinToString(" | ")}"
                 } catch (_: Exception) {
                     message = "دریافت خبر ناموفق بود؛ اتصال اینترنت را بررسی کن. خبرهای قبلی حفظ شده‌اند."
                 }
@@ -353,47 +354,84 @@ private fun NewsRoomPage() {
     }
 }
 
-private fun fetchGilanNewsRss(): List<NewsArticle> {
-    val queries = listOf(
-        Pair("گیلان when:1d", "اجتماعی"), Pair("لاهیجان when:1d", "اجتماعی"),
-        Pair("رشت گیلان when:1d", "اجتماعی"), Pair("گیلان سیاست when:1d", "سیاسی"),
-        Pair("گیلان ورزش when:1d", "ورزشی"), Pair("گیلان حوادث when:1d", "حوادث"),
-        Pair("گیلان فرهنگ when:1d", "فرهنگی"), Pair("گیلان اقتصاد when:1d", "اقتصادی")
+private fun fetchGilanNewsRss(): NewsFetchResult {
+    // چند منبع مستقل؛ خرابی یا محدودیت یک سایت، دریافت از بقیه را متوقف نمی‌کند.
+    val feeds = listOf(
+        Triple("خبرآنلاین گیلان", "https://www.khabaronline.ir/rss/tp/114", "اجتماعی"),
+        Triple("همشهری گیلان", "https://www.hamshahrionline.ir/rss/tp/621", "اجتماعی"),
+        Triple("پول‌نیوز گیلان", "https://poollnews.ir/category/provinces/gilan/feed/", "اقتصادی"),
+        Triple("Google News گیلان", "https://news.google.com/rss/search?q=" + Uri.encode("گیلان OR لاهیجان OR رشت"), "اجتماعی"),
+        Triple("Google News دسته‌بندی", "https://news.google.com/rss/search?q=" + Uri.encode("(گیلان OR لاهیجان) (ورزش OR حوادث OR فرهنگ OR اقتصاد OR سیاست)"), "اجتماعی")
     )
     val results = mutableListOf<NewsArticle>()
-    queries.forEach { pair ->
-        val address = "https://news.google.com/rss/search?q=" + Uri.encode(pair.first) + "&hl=fa&gl=IR&ceid=IR:fa"
-        val connection = URL(address).openConnection() as HttpURLConnection
+    val statuses = mutableListOf<String>()
+    feeds.forEach { feed ->
+        var count = 0
+        var connection: HttpURLConnection? = null
         try {
-            connection.connectTimeout = 9000; connection.readTimeout = 12000
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 HamedAI/1.10")
-            if (connection.responseCode !in 200..299) return@forEach
-            val parser = android.util.Xml.newPullParser()
-            parser.setInput(connection.inputStream, "UTF-8")
-            var event = parser.eventType
-            var inItem = false
-            var title = ""; var link = ""; var source = ""; var published = ""
-            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                when (event) {
-                    org.xmlpull.v1.XmlPullParser.START_TAG -> when (parser.name.lowercase()) {
-                        "item" -> { inItem = true; title = ""; link = ""; source = ""; published = "" }
-                        "title" -> if (inItem) title = parser.nextText().trim()
-                        "link" -> if (inItem) link = parser.nextText().trim()
-                        "source" -> if (inItem) source = parser.nextText().trim()
-                        "pubdate" -> if (inItem) published = parser.nextText().trim()
-                    }
-                    org.xmlpull.v1.XmlPullParser.END_TAG -> if (parser.name.equals("item", true) && inItem) {
-                        if (title.isNotBlank() && link.startsWith("http")) results.add(
-                            NewsArticle(title, link, source.ifBlank { "Google News / ناشر خبر" }, published, pair.second))
-                        inItem = false
-                    }
-                }
-                event = parser.next()
+            connection = (URL(feed.second).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 9000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HamedAI/1.10.2")
+                setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
             }
-        } catch (_: Exception) {
-        } finally { connection.disconnect() }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                statuses.add("${feed.first}: HTTP $code")
+                return@forEach
+            }
+            connection.inputStream.use { stream ->
+                val parser = android.util.Xml.newPullParser()
+                parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                parser.setInput(stream, "UTF-8")
+                var event = parser.eventType
+                var insideEntry = false
+                var title = ""; var link = ""; var source = ""; var published = ""
+                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                            val tag = parser.name.substringAfter(':').lowercase()
+                            when (tag) {
+                                "item", "entry" -> { insideEntry = true; title = ""; link = ""; source = ""; published = "" }
+                                "title" -> if (insideEntry) title = parser.nextText().trim()
+                                "link" -> if (insideEntry) {
+                                    val href = parser.getAttributeValue(null, "href")
+                                    link = (href ?: parser.nextText()).trim()
+                                }
+                                "source" -> if (insideEntry) source = parser.nextText().trim()
+                                "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) published = parser.nextText().trim()
+                            }
+                        }
+                        org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                            val tag = parser.name.substringAfter(':').lowercase()
+                            if ((tag == "item" || tag == "entry") && insideEntry) {
+                                if (title.isNotBlank() && link.startsWith("http")) {
+                                    val category = when {
+                                        title.contains(Regex("ورزش|فوتبال|والیبال|بسکتبال")) -> "ورزشی"
+                                        title.contains(Regex("حادثه|تصادف|آتش.?سوزی|غرق|نجات")) -> "حوادث"
+                                        title.contains(Regex("فرهنگ|هنر|جشنواره|موسیقی|کتاب")) -> "فرهنگی"
+                                        title.contains(Regex("انتخابات|دولت|مجلس|وزیر|سیاسی")) -> "سیاسی"
+                                        title.contains(Regex("اقتصاد|بازار|قیمت|سرمایه|صادرات")) -> "اقتصادی"
+                                        else -> feed.third
+                                    }
+                                    results.add(NewsArticle(title, link, source.ifBlank { feed.first }, published, category))
+                                    count++
+                                }
+                                insideEntry = false
+                            }
+                        }
+                    }
+                    event = parser.next()
+                }
+            }
+            statuses.add("${feed.first}: $count خبر")
+        } catch (e: Exception) {
+            statuses.add("${feed.first}: خطای اتصال/خواندن")
+        } finally { connection?.disconnect() }
     }
-    return results.distinctBy { it.link }.take(100)
+    val unique = results.distinctBy { it.link }.sortedByDescending { it.published }.take(100)
+    return NewsFetchResult(unique, statuses)
 }
 
 private fun loadCachedNews(context: Context): List<NewsArticle> = try {
