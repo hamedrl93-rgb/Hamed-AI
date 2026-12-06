@@ -654,6 +654,16 @@ private fun jalaliToGregorian(jyInput: Int, jm: Int, jd: Int): IntArray? {
     if (gm !in 0..11) return null
     if (jm <= 6 && jd > 31 || jm in 7..11 && jd > 30) return null
     if (jm == 12 && jd > 30) return null
+    if (jm == 12 && jd == 30) {
+        val nextYear = jalaliToGregorian(jyInput + 1, 1, 1) ?: return null
+        val candidate = java.util.Calendar.getInstance()
+        candidate.clear()
+        candidate.set(gy, gm, gd)
+        candidate.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        if (candidate.get(java.util.Calendar.YEAR) != nextYear[0] ||
+            candidate.get(java.util.Calendar.MONTH) + 1 != nextYear[1] ||
+            candidate.get(java.util.Calendar.DAY_OF_MONTH) != nextYear[2]) return null
+    }
     return intArrayOf(gy, gm + 1, gd)
 }
  
