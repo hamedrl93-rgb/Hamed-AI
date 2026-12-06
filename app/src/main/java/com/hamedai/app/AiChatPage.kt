@@ -151,6 +151,13 @@ internal fun AiChatPage(onOpenSettings: () -> Unit) {
     }
 }
 
+internal fun requestCloudflarePrompt(context: android.content.Context, prompt: String): String {
+    val endpoint = context.getSharedPreferences("hamed_ai_cloudflare", android.content.Context.MODE_PRIVATE)
+        .getString("worker_url", "")?.trim()?.trimEnd('/').orEmpty()
+    if (!endpoint.startsWith("https://")) throw IllegalStateException("ابتدا اتصال Cloudflare را در تنظیمات هوش مصنوعی ذخیره کن.")
+    return requestCloudflareAi(endpoint, listOf(AiChatMessage("user", prompt)))
+}
+
 private fun requestCloudflareAi(baseUrl: String, history: List<AiChatMessage>): String {
     val connection = URL("$baseUrl/chat").openConnection() as HttpURLConnection
     try {
