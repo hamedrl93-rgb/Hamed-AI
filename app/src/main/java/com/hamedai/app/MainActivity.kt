@@ -1058,7 +1058,7 @@ private fun getDeviceNetworkDetails(context: Context): String {
     val addresses = links.linkAddresses.map { it.address.hostAddress ?: "" }.filter { it.isNotBlank() }
     val gateway = links.routes.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress ?: "نامشخص"
     val dns = links.dnsServers.mapNotNull { it.hostAddress }.joinToString("\n").ifBlank { "نامشخص" }
-    "Interface: ${links.interfaceName ?: "نامشخص"}\nIP / Prefix:\n${addresses.joinToString("\n").ifBlank { "نامشخص" }}\nGateway: $gateway\nDNS:\n$dns"
+    return "Interface: ${links.interfaceName ?: "نامشخص"}\nIP / Prefix:\n${addresses.joinToString("\n").ifBlank { "نامشخص" }}\nGateway: $gateway\nDNS:\n$dns"
 }
 
 private fun getDnsAndInternetStatus(): String {
@@ -1069,7 +1069,7 @@ private fun getDnsAndInternetStatus(): String {
     try {
         check.connectTimeout = 8000; check.readTimeout = 8000
         val code = check.responseCode
-        "DNS: cloudflare.com → $address\nزمان Resolve: ${dnsMs} ms\nHTTP connectivity: $code"
+        return "DNS: cloudflare.com → $address\nزمان Resolve: ${dnsMs} ms\nHTTP connectivity: $code"
     } finally { check.disconnect() }
 }
 
@@ -1113,7 +1113,7 @@ private fun fetchPersianCalendarSummary(): Pair<String, String> {
             if (item.optBoolean("is_holiday", false)) "تعطیل رسمی: $it" else it
         }
     }
-    date to names.distinct().joinToString("\n").ifBlank { "برای امروز مناسبتی در فهرست تقویم ثبت نشده است." }
+    return date to names.distinct().joinToString("\n").ifBlank { "برای امروز مناسبتی در فهرست تقویم ثبت نشده است." }
 }
 
 private fun runPing(host: String): String {
