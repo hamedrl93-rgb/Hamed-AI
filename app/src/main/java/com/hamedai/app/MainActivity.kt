@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -43,8 +44,8 @@ private data class Reminder(val id: Long, val title: String, val dateTime: Strin
 private data class WpCategory(val id: Int, val name: String)
 
 private enum class AppPage(val title: String) {
-    HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"),
-    WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات")
+    HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات")
 }
 
 class MainActivity : ComponentActivity() {
@@ -52,7 +53,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme { HamedAiApp() }
+                MaterialTheme(
+                    colorScheme = lightColorScheme(
+                        primary = Color(0xFF123B5D),
+                        onPrimary = Color.White,
+                        secondary = Color(0xFF0F9D9A),
+                        onSecondary = Color.White,
+                        tertiary = Color(0xFF36B7C7),
+                        background = Color(0xFFF3F7FA),
+                        surface = Color.White,
+                        surfaceVariant = Color(0xFFE8F1F5),
+                        secondaryContainer = Color(0xFFE1F2F3),
+                        onSecondaryContainer = Color(0xFF123B5D)
+                    )
+                ) { HamedAiApp() }
             }
         }
     }
@@ -64,11 +78,11 @@ private fun HamedAiApp() {
     var page by remember { mutableStateOf(AppPage.HOME) }
     Scaffold(bottomBar = {
         NavigationBar {
-            listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS).forEach { item ->
+            listOf(AppPage.HOME, AppPage.AI, AppPage.REMINDERS, AppPage.MANAGEMENT).forEach { item ->
                 NavigationBarItem(
                     selected = page == item, onClick = { page = item },
                     icon = { Text(when (item) {
-                        AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; else -> "◷"
+                        AppPage.HOME -> "⌂"; AppPage.AI -> "✦"; AppPage.REMINDERS -> "◷"; else -> "⚙"
                     }, fontSize = 20.sp) },
                     label = { Text(item.title) }
                 )
@@ -81,8 +95,13 @@ private fun HamedAiApp() {
         ) {
             when (page) {
                 AppPage.HOME -> HomePage(onOpen = { page = it })
-                AppPage.AI -> AiChatPage()
+                AppPage.AI -> AiChatPage(onOpenSettings = { page = AppPage.AI_SETTINGS })
                 AppPage.REMINDERS -> RemindersPage()
+                AppPage.MANAGEMENT -> ManagementPage(
+                    onOpenAi = { page = AppPage.AI_SETTINGS },
+                    onOpenWebsite = { page = AppPage.WEBSITE }
+                )
+                AppPage.AI_SETTINGS -> AiSettingsPage(onBack = { page = AppPage.MANAGEMENT })
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> FeaturePage("ابزار فناوری اطلاعات", listOf(
@@ -108,16 +127,16 @@ private fun openChatGPT(context: Context) {
 
 @Composable
 private fun HomePage(onOpen: (AppPage) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("حامد AI", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
         Text("دستیار هوشمند شخصی", style = MaterialTheme.typography.titleMedium)
         Text("چه کاری می‌خواهی انجام بدهی؟", style = MaterialTheme.typography.bodyLarge)
         FeatureCard("دستیار هوش مصنوعی", "گفت‌وگو و دریافت کمک هوشمند", "✦") { onOpen(AppPage.AI) }
         FeatureCard("یادآوری‌ها", "ثبت و پیگیری کارها و قرارها", "◷") { onOpen(AppPage.REMINDERS) }
-        FeatureCard("مدیریت سایت", "ابزارهای مدیریت وب‌سایت و انتشار محتوا", "▣") { onOpen(AppPage.WEBSITE) }
+        FeatureCard("مدیریت", "تنظیمات هوش مصنوعی و مدیریت سایت", "⚙") { onOpen(AppPage.MANAGEMENT) }
         FeatureCard("ابزار خبرنگاری", "خبر، تیتر، لید، کپشن و تبدیل صوت به متن", "✎") { onOpen(AppPage.JOURNALISM) }
         FeatureCard("فناوری اطلاعات", "عیب‌یابی، شبکه و پشتیبانی IT", "⌘") { onOpen(AppPage.IT) }
-        Text("دستیار هوشمند داخلی با مدل GLM؛ برای شروع، نشانی Cloudflare Worker را در بخش دستیار ثبت کن.", style = MaterialTheme.typography.bodySmall,
+        Text("دستیار هوشمند داخلی با مدل GLM؛ تنظیمات اتصال از بخش مدیریت انجام می‌شود.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -340,6 +359,110 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
 }
 
 @Composable
+private fun ManagementPage(onOpenAi: () -> Unit, onOpenWebsite: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("مدیریت", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary)
+        Text("تنظیمات اتصال و سرویس‌های اصلی حامد AI", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FeatureCard("تنظیمات هوش مصنوعی", "نشانی Cloudflare Gateway و بررسی ارتباط مدل", "✦", onOpenAi)
+        FeatureCard("مدیریت سایت", "اتصال وردپرس، اطلاعات ورود و تنظیمات انتشار", "▣", onOpenWebsite)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Text(
+                "اطلاعات اتصال در حافظه خصوصی برنامه ذخیره می‌شوند. رمز وردپرس در فضای رمزگذاری‌شده گوشی نگهداری می‌شود.",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiSettingsPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("hamed_ai_cloudflare", Context.MODE_PRIVATE) }
+    var workerUrl by remember { mutableStateOf(prefs.getString("worker_url", "") ?: "") }
+    var message by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("تنظیمات هوش مصنوعی", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        Text("مدل فعال: GLM-4.7-Flash از طریق Cloudflare Workers AI",
+            style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+            value = workerUrl,
+            onValueChange = { workerUrl = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("نشانی Cloudflare Worker") },
+            placeholder = { Text("https://your-worker.workers.dev") },
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                val value = workerUrl.trim().trimEnd('/')
+                if (value.startsWith("https://") && runCatching { URL(value).host.isNotBlank() }.getOrDefault(false)) {
+                    workerUrl = value
+                    prefs.edit().putString("worker_url", value).apply()
+                    message = "نشانی اتصال ذخیره شد."
+                } else {
+                    message = "نشانی معتبر باید با https:// شروع شود."
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("ذخیره تنظیمات") }
+        OutlinedButton(
+            onClick = {
+                val value = workerUrl.trim().trimEnd('/')
+                if (!value.startsWith("https://")) {
+                    message = "ابتدا نشانی معتبر را وارد و ذخیره کن."
+                } else {
+                    prefs.edit().putString("worker_url", value).apply()
+                    scope.launch {
+                        testing = true
+                        message = try {
+                            withContext(Dispatchers.IO) {
+                                val c = URL(value).openConnection() as HttpURLConnection
+                                try {
+                                    c.connectTimeout = 10000
+                                    c.readTimeout = 10000
+                                    c.requestMethod = "GET"
+                                    val code = c.responseCode
+                                    val text = (if (code in 200..299) c.inputStream else c.errorStream)
+                                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                                    if (code !in 200..299) "Gateway پاسخ ناموفق داد (HTTP $code)."
+                                    else if (JSONObject(text).optString("status") == "ok") "اتصال به Hamed AI Gateway موفق است."
+                                    else "سرور در دسترس است، اما پاسخ وضعیت مورد انتظار را نداد."
+                                } finally { c.disconnect() }
+                            }
+                        } catch (e: Exception) {
+                            "بررسی اتصال ناموفق بود: " + (e.message ?: "خطای ناشناخته")
+                        }
+                        testing = false
+                    }
+                }
+            },
+            enabled = !testing,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (testing) "در حال بررسی..." else "بررسی اتصال") }
+        if (message.isNotBlank()) {
+            Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("نشانی Worker فقط یک‌بار ذخیره می‌شود و با به‌روزرسانی عادی برنامه باقی می‌ماند.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) { Text("بازگشت به مدیریت") }
+    }
+}
+
+@Composable
 private fun WordPressSettingsPage() {
     val context = LocalContext.current
     val prefs = remember { secureWordPressPrefs(context) }
@@ -357,7 +480,7 @@ private fun WordPressSettingsPage() {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("اتصال به وردپرس", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        Text("مدیریت سایت و اتصال وردپرس", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
         Text("از Application Password استفاده کن، نه رمز اصلی حساب وردپرس. اطلاعات اتصال در حافظه رمزگذاری‌شده همین گوشی ذخیره می‌شوند.",
             style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(siteUrl, { siteUrl = it }, Modifier.fillMaxWidth(),
