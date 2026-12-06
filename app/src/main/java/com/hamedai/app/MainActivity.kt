@@ -17,6 +17,7 @@ import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -234,9 +235,9 @@ private fun JournalismPage() {
     }
     val wordCount = (headline + " " + lead + " " + body).trim().split(Regex("\\s+")).count { it.isNotBlank() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("ابزار خبرنگاری", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        PageBanner("ابزار خبرنگاری", "تولید، آماده‌سازی و انتشار خبر")
         OutlinedTextField(headline, { headline = it }, Modifier.fillMaxWidth(),
             label = { Text("تیتر خبر") }, minLines = 2)
         OutlinedTextField(lead, { lead = it }, Modifier.fillMaxWidth(),
@@ -397,9 +398,9 @@ private fun WordPressSettingsPage() {
             .putString("username", username.trim()).putString("password", password.trim())
             .putString("lead_meta_key", leadMetaKey.trim()).apply()
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("اتصال به وردپرس", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        PageBanner("مدیریت سایت", "اتصال امن و مدیریت انتشار وردپرس")
         Text("از Application Password استفاده کن، نه رمز اصلی حساب وردپرس. اطلاعات اتصال در حافظه رمزگذاری‌شده همین گوشی ذخیره می‌شوند.",
             style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(siteUrl, { siteUrl = it }, Modifier.fillMaxWidth(),
