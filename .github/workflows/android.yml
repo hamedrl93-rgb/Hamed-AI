@@ -2,7 +2,7 @@ name: Build Hamed AI APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/it-toolkit-v1.6", "feature/management-ui-polish-v1.5" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
