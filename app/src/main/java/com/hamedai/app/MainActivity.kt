@@ -104,10 +104,7 @@ private fun HamedAiApp() {
                 AppPage.AI_SETTINGS -> AiSettingsPage(onBack = { page = AppPage.MANAGEMENT })
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
-                AppPage.IT -> FeaturePage("ابزار فناوری اطلاعات", listOf(
-                    "راهنمای عیب‌یابی ویندوز و سخت‌افزار", "ابزارهای شبکه و IP",
-                    "چک‌لیست پشتیبانی کاربران", "ثبت تجهیزات و گزارش اقدامات IT"
-                ))
+                AppPage.IT -> ITToolsPage()
             }
         }
     }
@@ -127,9 +124,46 @@ private fun openChatGPT(context: Context) {
 
 @Composable
 private fun HomePage(onOpen: (AppPage) -> Unit) {
+    var clock by remember { mutableStateOf("") }
+    var calendarDate by remember { mutableStateOf("در حال دریافت تقویم فارسی...") }
+    var occasions by remember { mutableStateOf("در حال دریافت مناسبت‌های امروز...") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val raw = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+            clock = raw.map { if (it in '0'..'9') ('۰'.code + it.code - '0'.code).toChar() else it }.joinToString("")
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    LaunchedEffect(Unit) {
+        try {
+            val summary = withContext(Dispatchers.IO) { fetchPersianCalendarSummary() }
+            calendarDate = summary.first
+            occasions = summary.second
+        } catch (_: Exception) {
+            calendarDate = "تقویم فارسی در دسترس نیست؛ اتصال اینترنت را بررسی کن."
+            occasions = "برای دریافت مناسبت‌های روز، اتصال اینترنت لازم است."
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("حامد AI", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
         Text("دستیار هوشمند شخصی", style = MaterialTheme.typography.titleMedium)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("ساعت محلی دستگاه", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge)
+                Text(clock.ifBlank { "--:--:--" }, color = Color.White, fontSize = 34.sp)
+                Text(calendarDate, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("تاریخ شمسی و مناسبت‌ها بر اساس تقویم ایران", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("مناسبت‌های امروز", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(occasions, style = MaterialTheme.typography.bodyMedium)
+                Text("منبع: تقویم ایرانی · دریافت آنلاین", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Text("چه کاری می‌خواهی انجام بدهی؟", style = MaterialTheme.typography.bodyLarge)
         FeatureCard("دستیار هوش مصنوعی", "گفت‌وگو و دریافت کمک هوشمند", "✦") { onOpen(AppPage.AI) }
         FeatureCard("یادآوری‌ها", "ثبت و پیگیری کارها و قرارها", "◷") { onOpen(AppPage.REMINDERS) }
@@ -208,6 +242,8 @@ private fun JournalismPage() {
     var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
     var showPreview by remember { mutableStateOf(false) }
     var showImageDialog by remember { mutableStateOf(false) }
+    var aiGenerating by remember { mutableStateOf(false) }
+    var aiMessage by remember { mutableStateOf("") }
     var imageUrl by remember { mutableStateOf("") }
     var categories by remember { mutableStateOf<List<WpCategory>>(emptyList()) }
     var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -248,6 +284,30 @@ private fun JournalismPage() {
         OutlinedTextField(bodyValue, { bodyValue = it }, Modifier.fillMaxWidth(),
             label = { Text("متن اصلی خبر") },
             placeholder = { Text("متن خبر را وارد کن؛ مکان‌نما را در محل درج تصویر قرار بده.") }, minLines = 7)
+        Button(onClick = {
+            scope.launch {
+                aiGenerating = true; aiMessage = "هوش مصنوعی در حال بررسی متن خبر است..."
+                try {
+                    val prompt = """از متن خبری زیر فقط یک تیتر خبری دقیق و یک لید حرفه‌ای فارسی تولید کن. واقعیت جدید نساز و هیچ اطلاعاتی را حدس نزن. خروجی فقط JSON معتبر با دو کلید headline و lead باشد.
+متن خبر:
+$body"""
+                    val answer = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt) }
+                    val jsonText = Regex("\\{[\\s\\S]*\\}").find(answer)?.value
+                    if (jsonText != null) {
+                        val json = JSONObject(jsonText)
+                        headline = json.optString("headline", "").trim()
+                        lead = json.optString("lead", "").trim()
+                        if (headline.isBlank() || lead.isBlank()) throw IllegalStateException("تیتر یا لید از پاسخ استخراج نشد.")
+                    } else throw IllegalStateException("پاسخ مدل قالب JSON نداشت: $answer")
+                    aiMessage = "تیتر و لید پیشنهادی آماده شد؛ قبل از انتشار بررسی و در صورت نیاز ویرایش کن."
+                } catch (e: Exception) { aiMessage = "تولید تیتر و لید ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
+                finally { aiGenerating = false }
+            }
+        }, enabled = body.isNotBlank() && !aiGenerating, modifier = Modifier.fillMaxWidth()) {
+            Text(if (aiGenerating) "در حال تولید تیتر و لید..." else "✦ تولید تیتر و لید با هوش مصنوعی")
+        }
+        if (aiMessage.isNotBlank()) Text(aiMessage, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary)
         OutlinedButton(onClick = { showImageDialog = true }, modifier = Modifier.fillMaxWidth()) {
             Text("＋ افزودن تصویر در محل مکان‌نما")
         }
@@ -301,7 +361,7 @@ private fun JournalismPage() {
             if (publishMessage.isNotBlank()) Text(publishMessage, color = MaterialTheme.colorScheme.primary)
         }
         TextButton(onClick = {
-            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet()
+            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet(); aiMessage = ""
         }, modifier = Modifier.align(Alignment.End)) { Text("پاک‌کردن فرم") }
     }
     if (showImageDialog) {
@@ -858,3 +918,259 @@ private fun saveReminders(context: Context, reminders: List<Reminder>) {
 }
 
 
+
+@Composable
+private fun ITToolsPage() {
+    var host by remember { mutableStateOf("") }
+    var selectedTool by remember { mutableStateOf("ping") }
+    var running by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("") }
+    var ipAddress by remember { mutableStateOf("192.168.1.10") }
+    var prefix by remember { mutableStateOf("24") }
+    var subnetResult by remember { mutableStateOf("") }
+    var ticketTitle by remember { mutableStateOf("") }
+    var ticketDescription by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var tickets by remember { mutableStateOf(loadItTickets(context)) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader("جعبه‌ابزار فناوری اطلاعات", "ابزارهای شبکه، عیب‌یابی و پشتیبانی IT", "⌘")
+        Text("ابزارهای شبکه", style = MaterialTheme.typography.titleLarge)
+        val tools = listOf("ping" to "Ping", "trace" to "Traceroute", "dns" to "DNS", "network" to "وضعیت شبکه", "http" to "بررسی وب", "tickets" to "درخواست پشتیبانی")
+        tools.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (key, label) ->
+                    FilterChip(selected = selectedTool == key, onClick = { selectedTool = key; result = "" },
+                        label = { Text(label) }, modifier = Modifier.weight(1f))
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        when (selectedTool) {
+            "ping", "trace", "dns", "http" -> {
+                Text(when (selectedTool) {
+                    "ping" -> "آزمون ارتباط با یک IP یا نام دامنه"
+                    "trace" -> "نمایش مسیر رسیدن بسته‌ها به یک مقصد (حداکثر ۲۰ گام)"
+                    "dns" -> "تبدیل نام دامنه به IP و نمایش رکوردهای قابل resolve"
+                    else -> "بررسی پاسخ HTTP/HTTPS یک وب‌سایت"
+                }, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("فقط یک IP یا نام دامنه") },
+                    placeholder = { Text("مثلاً 192.168.1.1 یا example.com") })
+                Button(onClick = {
+                    val target = host.trim()
+                    if (target.isBlank()) result = "یک IP یا نام دامنه وارد کن."
+                    else {
+                        running = true; result = "در حال اجرا..."
+                        scope.launch {
+                            result = withContext(Dispatchers.IO) {
+                                when (selectedTool) {
+                                    "ping" -> runPing(target)
+                                    "trace" -> runTraceRoute(target)
+                                    "dns" -> runDnsLookup(target)
+                                    else -> runHttpCheck(target)
+                                }
+                            }
+                            running = false
+                        }
+                    }
+                }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (running) "در حال اجرا..." else when (selectedTool) {
+                        "ping" -> "شروع Ping"; "trace" -> "شروع Traceroute"
+                        "dns" -> "جست‌وجوی DNS"; else -> "بررسی وب‌سایت"
+                    })
+                }
+                OutlinedButton(onClick = {
+                    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clip.setPrimaryClip(ClipData.newPlainText("گزارش شبکه", result))
+                }, enabled = result.isNotBlank() && result != "در حال اجرا...", modifier = Modifier.fillMaxWidth()) { Text("کپی گزارش") }
+            }
+            "network" -> {
+                Text("اطلاعات اتصال فعلی گوشی شامل IP، درگاه پیش‌فرض و DNS", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = {
+                    result = try { getDeviceNetworkDetails(context) }
+                    catch (e: Exception) { "دریافت اطلاعات شبکه ناموفق بود: ${e.message ?: "نامشخص"}" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("نمایش وضعیت شبکه") }
+                OutlinedButton(onClick = {
+                    result = try { getDnsAndInternetStatus() } catch (e: Exception) { "خطا: ${e.message}" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("آزمون دسترسی اینترنت و DNS") }
+            }
+            "tickets" -> {
+                Text("ثبت آفلاین درخواست‌های پشتیبانی؛ اطلاعات روی همین گوشی نگهداری می‌شود.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(ticketTitle, { ticketTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان درخواست") }, singleLine = true)
+                OutlinedTextField(ticketDescription, { ticketDescription = it }, Modifier.fillMaxWidth(), label = { Text("شرح مشکل و اقدامات انجام‌شده") }, minLines = 3)
+                Button(onClick = {
+                    if (ticketTitle.isBlank() || ticketDescription.isBlank()) result = "عنوان و شرح درخواست را کامل کن."
+                    else {
+                        tickets = saveItTicket(context, ticketTitle.trim(), ticketDescription.trim())
+                        ticketTitle = ""; ticketDescription = ""; result = "درخواست پشتیبانی در گوشی ذخیره شد."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ثبت درخواست") }
+                Text("درخواست‌های ثبت‌شده: ${tickets.size}", style = MaterialTheme.typography.titleMedium)
+                tickets.take(20).forEach { ticket ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(ticket.optString("title"), style = MaterialTheme.typography.titleSmall)
+                            Text(ticket.optString("description"), style = MaterialTheme.typography.bodySmall)
+                            Text(ticket.optString("date"), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        if (result.isNotBlank()) Card(Modifier.fillMaxWidth()) {
+            Text(result, Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        HorizontalDivider()
+        Text("محاسبه‌گر Subnet", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(ipAddress, { ipAddress = it }, Modifier.fillMaxWidth(), label = { Text("IPv4") }, singleLine = true)
+        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Prefix / CIDR (مثلاً 24)") }, singleLine = true)
+        OutlinedButton(onClick = { subnetResult = calculateSubnet(ipAddress.trim(), prefix.trim()) },
+            modifier = Modifier.fillMaxWidth()) { Text("محاسبه Subnet") }
+        if (subnetResult.isNotBlank()) Text(subnetResult, style = MaterialTheme.typography.bodyMedium)
+        Text("آدرس‌ها را فقط در شبکه‌ها و سامانه‌هایی آزمایش کن که مجوز بررسی آن‌ها را داری. نتیجه به محدودیت فایروال و اپراتور شبکه وابسته است.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun runDnsLookup(host: String): String = try {
+    val addresses = java.net.InetAddress.getAllByName(host).map { it.hostAddress ?: "" }.distinct()
+    if (addresses.isEmpty()) "رکوردی پیدا نشد." else "نام میزبان: $host\nIPهای شناسایی‌شده:\n" + addresses.joinToString("\n")
+} catch (e: Exception) { "خطای DNS: ${e.message ?: "نام دامنه resolve نشد."}" }
+
+private fun runHttpCheck(input: String): String = try {
+    val address = if (input.startsWith("http://") || input.startsWith("https://")) input else "https://$input"
+    val connection = URL(address).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "GET"; connection.connectTimeout = 8000; connection.readTimeout = 8000
+        val started = System.currentTimeMillis()
+        val code = connection.responseCode
+        val elapsed = System.currentTimeMillis() - started
+        "نشانی: $address\nکد پاسخ HTTP: $code\nزمان پاسخ: ${elapsed} ms\nنوع محتوا: ${connection.contentType ?: "نامشخص"}"
+    } finally { connection.disconnect() }
+} catch (e: Exception) { "بررسی وب‌سایت ناموفق بود: ${e.message ?: "خطای اتصال"}" }
+
+private fun getDeviceNetworkDetails(context: Context): String {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+    val network = manager.activeNetwork ?: return "اتصال شبکه فعالی شناسایی نشد."
+    val links = manager.getLinkProperties(network) ?: return "اطلاعات جزئیات شبکه در دسترس نیست."
+    val addresses = links.linkAddresses.map { it.address.hostAddress ?: "" }.filter { it.isNotBlank() }
+    val gateway = links.routes.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress ?: "نامشخص"
+    val dns = links.dnsServers.mapNotNull { it.hostAddress }.joinToString("\n").ifBlank { "نامشخص" }
+    return "Interface: ${links.interfaceName ?: "نامشخص"}\nIP / Prefix:\n${addresses.joinToString("\n").ifBlank { "نامشخص" }}\nGateway: $gateway\nDNS:\n$dns"
+}
+
+private fun getDnsAndInternetStatus(): String {
+    val started = System.currentTimeMillis()
+    val address = java.net.InetAddress.getByName("cloudflare.com").hostAddress
+    val dnsMs = System.currentTimeMillis() - started
+    val check = URL("https://www.google.com/generate_204").openConnection() as HttpURLConnection
+    try {
+        check.connectTimeout = 8000; check.readTimeout = 8000
+        val code = check.responseCode
+        return "DNS: cloudflare.com → $address\nزمان Resolve: ${dnsMs} ms\nHTTP connectivity: $code"
+    } finally { check.disconnect() }
+}
+
+private fun loadItTickets(context: Context): List<JSONObject> = try {
+    val raw = context.getSharedPreferences("hamed_ai_it", Context.MODE_PRIVATE).getString("tickets", "[]") ?: "[]"
+    val arr = JSONArray(raw); (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+} catch (_: Exception) { emptyList() }
+
+private fun saveItTicket(context: Context, title: String, description: String): List<JSONObject> {
+    val tickets = loadItTickets(context).toMutableList()
+    tickets.add(0, JSONObject().put("title", title).put("description", description)
+        .put("date", java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())))
+    val array = JSONArray(); tickets.take(100).forEach { array.put(it) }
+    context.getSharedPreferences("hamed_ai_it", Context.MODE_PRIVATE).edit().putString("tickets", array.toString()).apply()
+    return tickets.take(100)
+}
+
+private fun fetchPersianCalendarSummary(): Pair<String, String> {
+    fun getJson(address: String): JSONObject {
+        val c = URL(address).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10000; c.readTimeout = 10000
+            c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("User-Agent", "HamedAI/1.7 (Android)")
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("تقویم پاسخ HTTP $code داد.")
+            return JSONObject(body)
+        } finally { c.disconnect() }
+    }
+    val today = getJson("https://www.persian-calendar.com/api/today?tz=Asia%2FTehran")
+    val sh = today.getJSONObject("sh")
+    val year = sh.getInt("year"); val month = sh.getInt("month"); val day = sh.getInt("day")
+    val date = "${sh.optString("weekday_fa")}، ${day} ${sh.optString("month_name_fa")} ${year}"
+    val events = getJson("https://www.persian-calendar.com/api/events?year=$year&month_sh=$month&day_sh=$day")
+        .optJSONArray("data") ?: JSONArray()
+    val names = (0 until events.length()).mapNotNull { i ->
+        val item = events.optJSONObject(i) ?: return@mapNotNull null
+        item.optString("title_fa").takeIf { it.isNotBlank() }?.let {
+            if (item.optBoolean("is_holiday", false)) "تعطیل رسمی: $it" else it
+        }
+    }
+    return date to names.distinct().joinToString("\n").ifBlank { "برای امروز مناسبتی در فهرست تقویم ثبت نشده است." }
+}
+
+private fun runPing(host: String): String {
+    return try {
+        val process = ProcessBuilder("ping", "-c", "4", "-W", "2", host).redirectErrorStream(true).start()
+        if (!process.waitFor(12, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly(); return "مهلت اجرای آزمون تمام شد."
+        }
+        process.inputStream.bufferedReader().use { it.readText() }.trim()
+            .ifBlank { "خروجی دریافت نشد؛ ممکن است فرمان ping در این نسخه اندروید در دسترس نباشد." }
+    } catch (e: Exception) { "اجرای Ping ناموفق بود: ${e.message ?: "فرمان در دسترس نیست"}" }
+}
+
+private fun runTraceRoute(host: String): String {
+    return try {
+        val lines = mutableListOf<String>()
+        var reached = false
+        for (ttl in 1..20) {
+            val process = try {
+                ProcessBuilder("ping", "-c", "1", "-W", "1", "-t", ttl.toString(), host)
+                    .redirectErrorStream(true).start()
+            } catch (e: Exception) {
+                return "Traceroute در این نسخه اندروید قابل اجرا نیست: ${e.message ?: "فرمان ping در دسترس نیست"}"
+            }
+            val finished = process.waitFor(2500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) process.destroyForcibly()
+            val output = if (finished) process.inputStream.bufferedReader().use { it.readText() } else ""
+            val hop = Regex("(?:From\\s+|from\\s+)([0-9]{1,3}(?:\\.[0-9]{1,3}){3})").find(output)?.groupValues?.getOrNull(1)
+            val time = Regex("time[=<]([0-9.]+)\\s*ms", RegexOption.IGNORE_CASE).find(output)?.groupValues?.getOrNull(1)
+            when {
+                hop != null -> lines.add(String.format(java.util.Locale.US, "%2d  %s  %s", ttl, hop, time?.let { "$it ms" } ?: ""))
+                output.contains("bytes from", true) || output.contains("64 bytes", true) -> {
+                    val address = Regex("from\\s+([^\\s:]+)").find(output)?.groupValues?.getOrNull(1) ?: host
+                    lines.add(String.format(java.util.Locale.US, "%2d  %s  %s", ttl, address, time?.let { "$it ms" } ?: ""))
+                    reached = true
+                }
+                else -> lines.add(String.format(java.util.Locale.US, "%2d  *", ttl))
+            }
+            if (reached) break
+        }
+        if (lines.isEmpty()) "مسیر قابل شناسایی نبود." else lines.joinToString("\n") +
+            if (reached) "\nمقصد پاسخ داد." else "\nمقصد در ۲۰ گام پاسخ نداد؛ ممکن است مسیر یا پاسخ ICMP مسدود باشد."
+    } catch (e: Exception) { "خطا در اجرای Traceroute: ${e.message ?: "نامشخص"}" }
+}
+
+private fun calculateSubnet(ip: String, prefixText: String): String {
+    return try {
+        val parts = ip.split(".")
+        val prefix = prefixText.toInt()
+        if (parts.size != 4 || prefix !in 0..32) return "IP یا Prefix معتبر نیست."
+        val octets = parts.map { it.toInt().also { n -> if (n !in 0..255) throw IllegalArgumentException() } }
+        val value = octets.fold(0L) { acc, n -> (acc shl 8) or n.toLong() }
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        val network = value and mask
+        val broadcast = network or (mask xor 0xFFFFFFFFL)
+        fun fmt(v: Long) = listOf(24, 16, 8, 0).joinToString(".") { ((v shr it) and 255).toString() }
+        val hosts = when (prefix) { 32 -> "۱ آدرس"; 31 -> "۲ آدرس نقطه‌به‌نقطه"; else -> "${(1L shl (32 - prefix)) - 2} آدرس قابل استفاده" }
+        "Network: ${fmt(network)}\nSubnet Mask: ${fmt(mask)}\nBroadcast: ${fmt(broadcast)}\nPrefix: /$prefix\n$hosts"
+    } catch (_: Exception) { "IP یا Prefix معتبر نیست." }
+}
