@@ -79,7 +79,7 @@ private fun HamedAiApp() {
             color = MaterialTheme.colorScheme.background
         ) {
             when (page) {
-                AppPage.HOME -> HomePage(onOpen = { if (it == AppPage.AI) openChatGPT(context) else page = it })
+                AppPage.HOME -> HomePage(onOpen = { page = it })
                 AppPage.AI -> AiChatPage()
                 AppPage.REMINDERS -> RemindersPage()
                 AppPage.WEBSITE -> WordPressSettingsPage()
