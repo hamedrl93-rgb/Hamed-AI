@@ -12,8 +12,8 @@ android {
         applicationId = "com.hamedai.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.10.2"
+        versionCode = 13
+        versionName = "1.10.3"
     }
 
     signingConfigs {
