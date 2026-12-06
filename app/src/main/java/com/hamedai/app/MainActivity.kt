@@ -670,11 +670,35 @@ private fun testWordPressConnection(context: Context): String {
 }
 
 @Composable
+private fun ReminderDropdown(label: String, value: String, choices: List<String>, onChoose: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("$label: $value") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice -> DropdownMenuItem(text = { Text(choice) }, onClick = { onChoose(choice); expanded = false }) }
+        }
+    }
+}
+
+private fun reminderDigits(value: String): String = value.map {
+    if (it in '۰'..'۹') ('0'.code + it.code - '۰'.code).toChar() else it
+}.joinToString("")
+
+private fun persianReminderDigits(value: String): String = value.map {
+    if (it in '0'..'9') ('۰'.code + it.code - '0'.code).toChar() else it
+}.joinToString("")
+
+@Composable
 private fun RemindersPage() {
     val context = LocalContext.current
     val reminders = remember { mutableStateListOf<Reminder>().apply { addAll(loadReminders(context)) } }
     var title by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf("") }
+    var selectedYear by remember { mutableStateOf("۱۴۰۵") }
+    var selectedMonth by remember { mutableStateOf("۰۹") }
+    var selectedDay by remember { mutableStateOf("۱۵") }
+    var selectedHour by remember { mutableStateOf("۱۰") }
+    var selectedMinute by remember { mutableStateOf("۳۰") }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
     var showDone by remember { mutableStateOf(false) }
@@ -711,14 +735,22 @@ private fun RemindersPage() {
             value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("عنوان یادآوری") }, singleLine = true
         )
-        OutlinedTextField(
-            value = dateTime, onValueChange = { dateTime = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("تاریخ و ساعت شمسی") },
-            placeholder = { Text("۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰") }, singleLine = true
-        )
+        Text("تاریخ شمسی را از فهرست‌ها انتخاب کن", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.weight(1.2f)) { ReminderDropdown("سال", selectedYear, (1405..1415).map { persianReminderDigits(it.toString()) }) { selectedYear = it } }
+            Box(Modifier.weight(1f)) { ReminderDropdown("ماه", selectedMonth, (1..12).map { persianReminderDigits("%02d".format(it)) }) { selectedMonth = it } }
+            Box(Modifier.weight(1f)) { ReminderDropdown("روز", selectedDay, (1..31).map { persianReminderDigits("%02d".format(it)) }) { selectedDay = it } }
+        }
+        Text("ساعت و دقیقه", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.weight(1f)) { ReminderDropdown("ساعت", selectedHour, (0..23).map { persianReminderDigits("%02d".format(it)) }) { selectedHour = it } }
+            Box(Modifier.weight(1f)) { ReminderDropdown("دقیقه", selectedMinute, (0..59).map { persianReminderDigits("%02d".format(it)) }) { selectedMinute = it } }
+        }
+        Text("زمان انتخاب‌شده: ${selectedYear}/${selectedMonth}/${selectedDay} - ${selectedHour}:${selectedMinute}", color = Color(0xFF0B9FB7))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = {
+                    dateTime = "${reminderDigits(selectedYear)}/${reminderDigits(selectedMonth)}/${reminderDigits(selectedDay)} - ${reminderDigits(selectedHour)}:${reminderDigits(selectedMinute)}"
                     val parsed = parseJalaliDateTime(dateTime)
                     if (title.isBlank()) message = "عنوان یادآوری را وارد کن."
                     else if (parsed == null) message = "تاریخ یا ساعت معتبر نیست. نمونه: ۱۴۰۵/۰۹/۱۵ - ۱۰:۳۰"
@@ -795,6 +827,14 @@ private fun RemindersPage() {
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                 TextButton(onClick = {
                                     editingId = reminder.id; title = reminder.title; dateTime = reminder.dateTime
+                                    val parts = normalizeDigits(reminder.dateTime).split(Regex("[ /:-]+"))
+                                    if (parts.size >= 5) {
+                                        selectedYear = persianReminderDigits(parts[0])
+                                        selectedMonth = persianReminderDigits(parts[1].padStart(2, '0'))
+                                        selectedDay = persianReminderDigits(parts[2].padStart(2, '0'))
+                                        selectedHour = persianReminderDigits(parts[3].padStart(2, '0'))
+                                        selectedMinute = persianReminderDigits(parts[4].padStart(2, '0'))
+                                    }
                                     showDone = false
                                 }) { Text("ویرایش") }
                                 TextButton(onClick = {
