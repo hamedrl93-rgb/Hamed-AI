@@ -414,7 +414,7 @@ private fun fetchWordPressCategories(context: Context): List<WpCategory> {
     val c = URL("$base/wp-json/wp/v2/categories?per_page=100&hide_empty=false&context=edit").openConnection() as HttpURLConnection
     try {
         c.requestMethod = "GET"; c.connectTimeout = 8000; c.readTimeout = 10000
-        c.setRequestProperty("Authorization", "Basic \${wordpressAuth(user, pass)}")
+        c.setRequestProperty("Authorization", "Basic ${wordpressAuth(user, pass)}")
         c.setRequestProperty("Accept", "application/json")
         val code = c.responseCode
         val stream = if (code in 200..299) c.inputStream else c.errorStream
