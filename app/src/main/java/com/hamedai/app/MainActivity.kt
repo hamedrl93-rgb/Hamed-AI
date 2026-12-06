@@ -104,10 +104,7 @@ private fun HamedAiApp() {
                 AppPage.AI_SETTINGS -> AiSettingsPage(onBack = { page = AppPage.MANAGEMENT })
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
-                AppPage.IT -> FeaturePage("ابزار فناوری اطلاعات", listOf(
-                    "راهنمای عیب‌یابی ویندوز و سخت‌افزار", "ابزارهای شبکه و IP",
-                    "چک‌لیست پشتیبانی کاربران", "ثبت تجهیزات و گزارش اقدامات IT"
-                ))
+                AppPage.IT -> ITToolsPage()
             }
         }
     }
@@ -858,3 +855,126 @@ private fun saveReminders(context: Context, reminders: List<Reminder>) {
 }
 
 
+
+@Composable
+private fun ITToolsPage() {
+    var targets by remember { mutableStateOf("1.1.1.1\n8.8.8.8\nabrishampress.ir") }
+    var selectedTool by remember { mutableStateOf("ping") }
+    var running by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader("جعبه‌ابزار فناوری اطلاعات", "ابزارهای شبکه و عیب‌یابی ارتباط", "⌘")
+        Text("ابزار شبکه", style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FilterChip(selected = selectedTool == "ping", onClick = { selectedTool = "ping" }, label = { Text("Ping") })
+            FilterChip(selected = selectedTool == "trace", onClick = { selectedTool = "trace" }, label = { Text("Traceroute") })
+        }
+        Text(if (selectedTool == "ping") "چند IP یا دامنه وارد کن؛ هر آدرس در یک خط یا با ویرگول جدا شود."
+            else "مسیر رسیدن بسته‌ها به چند IP یا دامنه بررسی می‌شود؛ حداکثر ۲۰ گام برای هر مقصد.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(targets, { targets = it }, Modifier.fillMaxWidth(), minLines = 3,
+            label = { Text("IP یا نام دامنه") }, placeholder = { Text("مثلاً 192.168.1.1 یا example.com") })
+        Button(onClick = {
+            val list = targets.split(Regex("[\\s,;]+")).map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10)
+            if (list.isEmpty()) result = "حداقل یک IP یا دامنه وارد کن."
+            else {
+                running = true; result = "در حال بررسی..."
+                scope.launch {
+                    result = withContext(Dispatchers.IO) {
+                        buildString {
+                            list.forEachIndexed { index, target ->
+                                if (index > 0) append("\n\n")
+                                append(if (selectedTool == "ping") "PING: " else "TRACE: ").append(target).append("\n")
+                                append(if (selectedTool == "ping") runPing(target) else runTraceRoute(target))
+                            }
+                        }
+                    }
+                    running = false
+                }
+            }
+        }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
+            Text(if (running) "در حال اجرا..." else if (selectedTool == "ping") "شروع Ping" else "شروع Traceroute")
+        }
+        OutlinedButton(onClick = {
+            val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clip.setPrimaryClip(ClipData.newPlainText("گزارش شبکه", result))
+        }, enabled = result.isNotBlank() && result != "در حال بررسی...", modifier = Modifier.fillMaxWidth()) { Text("کپی گزارش") }
+        if (result.isNotBlank()) Card(Modifier.fillMaxWidth()) {
+            Text(result, Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        HorizontalDivider()
+        Text("محاسبه‌گر Subnet", style = MaterialTheme.typography.titleLarge)
+        var ipAddress by remember { mutableStateOf("192.168.1.10") }
+        var prefix by remember { mutableStateOf("24") }
+        var subnetResult by remember { mutableStateOf("") }
+        OutlinedTextField(ipAddress, { ipAddress = it }, Modifier.fillMaxWidth(), label = { Text("IPv4") }, singleLine = true)
+        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Prefix / CIDR (مثلاً 24)") }, singleLine = true)
+        OutlinedButton(onClick = { subnetResult = calculateSubnet(ipAddress.trim(), prefix.trim()) },
+            modifier = Modifier.fillMaxWidth()) { Text("محاسبه Subnet") }
+        if (subnetResult.isNotBlank()) Text(subnetResult, style = MaterialTheme.typography.bodyMedium)
+        Text("آدرس‌ها را فقط در شبکه‌ها و سامانه‌هایی آزمایش کن که مجوز بررسی آن‌ها را داری. نتیجه به محدودیت فایروال و اپراتور شبکه وابسته است.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun runPing(host: String): String {
+    return try {
+        val process = ProcessBuilder("ping", "-c", "4", "-W", "2", host).redirectErrorStream(true).start()
+        if (!process.waitFor(12, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly(); return "مهلت اجرای آزمون تمام شد."
+        }
+        process.inputStream.bufferedReader().use { it.readText() }.trim()
+            .ifBlank { "خروجی دریافت نشد؛ ممکن است فرمان ping در این نسخه اندروید در دسترس نباشد." }
+    } catch (e: Exception) { "اجرای Ping ناموفق بود: ${e.message ?: "فرمان در دسترس نیست"}" }
+}
+
+private fun runTraceRoute(host: String): String {
+    return try {
+        val lines = mutableListOf<String>()
+        var reached = false
+        for (ttl in 1..20) {
+            val process = try {
+                ProcessBuilder("ping", "-c", "1", "-W", "1", "-t", ttl.toString(), host)
+                    .redirectErrorStream(true).start()
+            } catch (e: Exception) {
+                return "Traceroute در این نسخه اندروید قابل اجرا نیست: ${e.message ?: "فرمان ping در دسترس نیست"}"
+            }
+            val finished = process.waitFor(2500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) process.destroyForcibly()
+            val output = if (finished) process.inputStream.bufferedReader().use { it.readText() } else ""
+            val hop = Regex("(?:From\\s+|from\\s+)([0-9]{1,3}(?:\\.[0-9]{1,3}){3})").find(output)?.groupValues?.getOrNull(1)
+            val time = Regex("time[=<]([0-9.]+)\\s*ms", RegexOption.IGNORE_CASE).find(output)?.groupValues?.getOrNull(1)
+            when {
+                hop != null -> lines.add(String.format(java.util.Locale.US, "%2d  %s  %s", ttl, hop, time?.let { "$it ms" } ?: ""))
+                output.contains("bytes from", true) || output.contains("64 bytes", true) -> {
+                    val address = Regex("from\\s+([^\\s:]+)").find(output)?.groupValues?.getOrNull(1) ?: host
+                    lines.add(String.format(java.util.Locale.US, "%2d  %s  %s", ttl, address, time?.let { "$it ms" } ?: ""))
+                    reached = true
+                }
+                else -> lines.add(String.format(java.util.Locale.US, "%2d  *", ttl))
+            }
+            if (reached) break
+        }
+        if (lines.isEmpty()) "مسیر قابل شناسایی نبود." else lines.joinToString("\n") +
+            if (reached) "\nمقصد پاسخ داد." else "\nمقصد در ۲۰ گام پاسخ نداد؛ ممکن است مسیر یا پاسخ ICMP مسدود باشد."
+    } catch (e: Exception) { "خطا در اجرای Traceroute: ${e.message ?: "نامشخص"}" }
+}
+
+private fun calculateSubnet(ip: String, prefixText: String): String {
+    return try {
+        val parts = ip.split(".")
+        val prefix = prefixText.toInt()
+        if (parts.size != 4 || prefix !in 0..32) return "IP یا Prefix معتبر نیست."
+        val octets = parts.map { it.toInt().also { n -> if (n !in 0..255) throw IllegalArgumentException() } }
+        val value = octets.fold(0L) { acc, n -> (acc shl 8) or n.toLong() }
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        val network = value and mask
+        val broadcast = network or (mask xor 0xFFFFFFFFL)
+        fun fmt(v: Long) = listOf(24, 16, 8, 0).joinToString(".") { ((v shr it) and 255).toString() }
+        val hosts = when (prefix) { 32 -> "۱ آدرس"; 31 -> "۲ آدرس نقطه‌به‌نقطه"; else -> "${(1L shl (32 - prefix)) - 2} آدرس قابل استفاده" }
+        "Network: ${fmt(network)}\nSubnet Mask: ${fmt(mask)}\nBroadcast: ${fmt(broadcast)}\nPrefix: /$prefix\n$hosts"
+    } catch (_: Exception) { "IP یا Prefix معتبر نیست." }
+}
