@@ -22,48 +22,47 @@ import java.net.URL
 private data class AiChatMessage(val role: String, val content: String)
 
 @Composable
-internal fun AiChatPage() {
+internal fun AiChatPage(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("hamed_ai_cloudflare", android.content.Context.MODE_PRIVATE) }
-    var workerUrl by remember { mutableStateOf(prefs.getString("worker_url", "") ?: "") }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("برای شروع، نشانی Cloudflare Worker را وارد و ذخیره کن.") }
+    var status by remember {
+        mutableStateOf(
+            if ((prefs.getString("worker_url", "") ?: "").isBlank())
+                "برای شروع، ابتدا اتصال را از بخش مدیریت تنظیم کن."
+            else "آماده گفت‌وگو با مدل GLM-4.7-Flash"
+        )
+    }
     val messages = remember { mutableStateListOf<AiChatMessage>() }
     val scope = rememberCoroutineScope()
+    val workerUrl = prefs.getString("worker_url", "") ?: ""
 
     Column(
         Modifier.fillMaxSize().padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text("دستیار هوشمند حامد", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-        Text(
-            "مدل: GLM-4.7-Flash  •  اتصال امن از طریق Cloudflare",
-            style = MaterialTheme.typography.bodySmall
-        )
-        OutlinedTextField(
-            value = workerUrl,
-            onValueChange = { workerUrl = it },
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("نشانی Worker") },
-            placeholder = { Text("https://your-worker.workers.dev") },
-            singleLine = true
-        )
-        OutlinedButton(
-            onClick = {
-                val value = workerUrl.trim().trimEnd('/')
-                if (value.startsWith("https://") && value.endsWith(".workers.dev")) {
-                    workerUrl = value
-                    prefs.edit().putString("worker_url", value).apply()
-                    status = "نشانی Worker ذخیره شد. می‌توانی گفت‌وگو را آغاز کنی."
-                } else {
-                    status = "نشانی معتبر Worker باید با https:// شروع شود و به workers.dev ختم شود."
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("✦", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
+                Column(Modifier.weight(1f)) {
+                    Text("GLM-4.7-Flash", style = MaterialTheme.typography.titleSmall)
+                    Text(if (workerUrl.isBlank()) "اتصال تنظیم نشده" else "اتصال Cloudflare پیکربندی شده",
+                        style = MaterialTheme.typography.bodySmall)
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("ذخیره نشانی اتصال") }
+                TextButton(onClick = onOpenSettings) { Text("مدیریت اتصال") }
+            }
+        }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-
         HorizontalDivider()
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -85,7 +84,7 @@ internal fun AiChatPage() {
                 ) {
                     Card(
                         modifier = Modifier.fillMaxWidth(0.92f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = if (isUser) MaterialTheme.colorScheme.secondaryContainer
                             else MaterialTheme.colorScheme.surfaceVariant
@@ -118,9 +117,9 @@ internal fun AiChatPage() {
         Button(
             onClick = {
                 val prompt = input.trim()
-                val endpoint = workerUrl.trim().trimEnd('/')
+                val endpoint = prefs.getString("worker_url", "")?.trim()?.trimEnd('/').orEmpty()
                 if (endpoint.isBlank() || !endpoint.startsWith("https://")) {
-                    status = "ابتدا نشانی Cloudflare Worker را ذخیره کن."
+                    status = "ابتدا نشانی Cloudflare Worker را در بخش مدیریت ذخیره کن."
                 } else if (prompt.isNotBlank() && !busy) {
                     messages.add(AiChatMessage("user", prompt))
                     val history = messages.toList()
@@ -144,9 +143,7 @@ internal fun AiChatPage() {
             },
             enabled = !busy && input.isNotBlank(),
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (busy) "در حال ارسال..." else "ارسال پیام")
-        }
+        ) { Text(if (busy) "در حال ارسال..." else "ارسال پیام") }
         TextButton(
             onClick = { messages.clear(); status = "گفت‌وگوی تازه آغاز شد." },
             modifier = Modifier.align(Alignment.End)
