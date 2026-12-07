@@ -288,14 +288,14 @@ private fun NewsRoomPage() {
     var rewrittenText by remember { mutableStateOf("") }
     var rewriting by remember { mutableStateOf(false) }
     var rewriteMessage by remember { mutableStateOf("") }
-    val categories = listOf("همه", "سیاسی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی")
+    val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader("اتاق خبر ابریشم پرس", "گردآوری خبرهای گیلان و لاهیجان؛ مرحله اول بدون انتشار تلگرامی", "📰")
+        PageHeader("اتاق خبر ابریشم پرس", "اولویت با استانداری، فرمانداری‌ها و شهرداری‌های گیلان؛ حداکثر ۲۰ خبر منتخب", "📰")
         Button(onClick = {
             scope.launch {
                 loading = true
-                message = "در حال دریافت خبرها از منابع خبری و خبر فارسی..."
+                message = "در حال دریافت خبرهای رسمی و محلی گیلان..."
                 try {
                     val result = withContext(Dispatchers.IO) { fetchGilanNewsRss() }
                     articles = result.articles
@@ -354,7 +354,7 @@ private fun NewsRoomPage() {
                 repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Text("خبرها از منابع RSS و صفحه اخبار گیلان خبر فارسی گردآوری می‌شوند. بازنویسی با هوش مصنوعی بر اساس اطلاعات و خلاصه موجود انجام می‌شود؛ پیش از انتشار متن را بررسی کن. ارسال تلگرامی فعال نیست.",
+        Text("خبرها با اولویت اطلاعیه‌ها و گزارش‌های استانداری، فرمانداری‌ها، شهرداری‌ها و شوراهای شهر گیلان از جست‌وجوهای هدفمند و خبر فارسی گردآوری می‌شوند. حداکثر ۲۰ نتیجه نمایش داده می‌شود. خبرهای گردآورنده باید از لینک ناشر اصلی بررسی شوند؛ بازنویسی فقط بر پایه اطلاعات در دسترس انجام می‌شود. اتصال مستقیم به گردش‌کار n8n پروژه خبر کانال هنوز پیکربندی نشده است.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val articleForRewrite = rewriteArticle
@@ -585,7 +585,7 @@ private fun loadCachedNews(context: Context): List<NewsArticle> = try {
 
 private fun saveCachedNews(context: Context, articles: List<NewsArticle>) {
     val array = JSONArray()
-    articles.take(100).forEach { a ->
+    articles.take(20).forEach { a ->
         array.put(JSONObject().put("title", a.title).put("link", a.link).put("source", a.source)
             .put("published", a.published).put("category", a.category).put("summary", a.summary))
     }
