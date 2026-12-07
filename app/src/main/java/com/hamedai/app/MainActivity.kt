@@ -288,6 +288,7 @@ private fun NewsRoomPage() {
     var rewrittenText by remember { mutableStateOf("") }
     var rewriting by remember { mutableStateOf(false) }
     var rewriteMessage by remember { mutableStateOf("") }
+    var sendingTelegram by remember { mutableStateOf(false) }
     val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -371,12 +372,29 @@ private fun NewsRoomPage() {
                 }
             },
             confirmButton = {
-                if (rewrittenText.isNotBlank()) TextButton(onClick = {
-                    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clip.setPrimaryClip(ClipData.newPlainText("خبر ابریشم پرس", rewrittenText))
-                    rewriteMessage = "متن خبر کپی شد."
-                }) { Text("کپی متن") }
-                else TextButton(enabled = !rewriting, onClick = {
+                if (rewrittenText.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clip.setPrimaryClip(ClipData.newPlainText("خبر ابریشم پرس", rewrittenText))
+                            rewriteMessage = "متن خبر کپی شد."
+                        }) { Text("کپی متن") }
+                        Button(enabled = !sendingTelegram, onClick = {
+                            scope.launch {
+                                sendingTelegram = true
+                                rewriteMessage = "در حال ارسال به کانال ابریشم پرس..."
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        sendNewsToTelegram(rewrittenText, articleForRewrite.link)
+                                    }
+                                    rewriteMessage = result
+                                } catch (e: Exception) {
+                                    rewriteMessage = "ارسال انجام نشد: ${e.message ?: "خطای ارتباط"}"
+                                } finally { sendingTelegram = false }
+                            }
+                        }) { Text(if (sendingTelegram) "در حال ارسال..." else "ارسال به تلگرام") }
+                    }
+                } else TextButton(enabled = !rewriting, onClick = {
                     scope.launch {
                         rewriting = true
                         rewriteMessage = "در حال دریافت متن پیشنهادی از هوش مصنوعی..."
@@ -423,6 +441,46 @@ $sourceFacts"""
             dismissButton = { TextButton(onClick = { if (!rewriting) rewriteArticle = null }) { Text("بستن") } }
         )
     }
+}
+
+
+/**
+ * Telegram publishing is proxied through the Cloudflare Worker.
+ * The bot token is never stored in the Android app.
+ * Worker endpoint contract: POST /telegram/send
+ * JSON: { channel, text, sourceUrl, idempotencyKey }
+ */
+private fun sendNewsToTelegram(text: String, sourceUrl: String): String {
+    val endpoint = "https://hamed-ai-gateway.hamedrl93.workers.dev/telegram/send"
+    require(text.isNotBlank()) { "متن خبر خالی است." }
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(sourceUrl.ifBlank { text }.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    val payload = JSONObject()
+        .put("channel", "@abrishampress")
+        .put("text", text)
+        .put("sourceUrl", sourceUrl)
+        .put("idempotencyKey", digest)
+    val connection = URL(endpoint).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.setRequestProperty("Accept", "application/json")
+        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val response = try { JSONObject(body) } catch (_: Exception) { JSONObject().put("message", body) }
+        if (code !in 200..299 || !response.optBoolean("ok", false)) {
+            val detail = response.optString("error").ifBlank { response.optString("message") }
+            throw IllegalStateException(detail.ifBlank { "پاسخ سرور HTTP $code" })
+        }
+        if (response.optBoolean("duplicate", false)) return "این خبر قبلاً در کانال منتشر شده است؛ ارسال تکراری انجام نشد."
+        return "خبر با موفقیت در کانال @abrishampress منتشر شد."
+    } finally { connection.disconnect() }
 }
 
 private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
