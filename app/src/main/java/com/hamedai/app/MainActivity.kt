@@ -464,30 +464,36 @@ private fun cleanNewsHtml(value: String): String {
 }
 
 private fun fetchGilanNewsRss(): NewsFetchResult {
-    // چند منبع مستقل؛ خرابی یا محدودیت یک سایت، دریافت از بقیه را متوقف نمی‌کند.
-    val feeds = listOf(
-        Triple("خبرآنلاین گیلان", "https://www.khabaronline.ir/rss/tp/114", "اجتماعی"),
-        Triple("همشهری گیلان", "https://www.hamshahrionline.ir/rss/tp/621", "اجتماعی"),
-        Triple("پول‌نیوز گیلان", "https://poollnews.ir/category/provinces/gilan/feed/", "اقتصادی"),
-        Triple("Google News گیلان", "https://news.google.com/rss/search?q=" + Uri.encode("گیلان OR لاهیجان OR رشت"), "اجتماعی"),
-        Triple("Google News دسته‌بندی", "https://news.google.com/rss/search?q=" + Uri.encode("(گیلان OR لاهیجان) (ورزش OR حوادث OR فرهنگ OR اقتصاد OR سیاست)"), "اجتماعی")
+    // تمرکز نسخه ۱.۱۰.۶ بر خبرهای رسمی مدیریت استان و شهرستان‌هاست.
+    // Google News فقط نقش گردآورنده دارد؛ لینک اصلی هر خبر حفظ می‌شود.
+    val targetedQueries = listOf(
+        Triple("استانداری گیلان", "site:gilan.ir استانداری گیلان OR فرمانداری گیلان", "مدیریتی"),
+        Triple("فرمانداری‌های گیلان", "(فرمانداری OR فرماندار OR بخشداری) (گیلان OR رشت OR لاهیجان OR لنگرود OR آستانه OR سیاهکل OR رودسر OR رودبار OR انزلی OR آستارا)", "مدیریتی"),
+        Triple("شهرداری‌های گیلان", "(شهرداری OR شهردار OR شورای شهر) (گیلان OR رشت OR لاهیجان OR لنگرود OR آستانه OR سیاهکل OR رودسر OR رودبار OR انزلی OR آستارا)", "مدیریتی"),
+        Triple("شهرداری لاهیجان", "site:lahijan.ir OR (شهرداری لاهیجان OR شورای شهر لاهیجان)", "مدیریتی"),
+        Triple("مدیریت شهری رشت", "(شهرداری رشت OR شورای شهر رشت OR شهردار رشت)", "مدیریتی"),
+        Triple("مدیریت شهری لنگرود", "(شهرداری لنگرود OR شورای شهر لنگرود OR شهردار لنگرود)", "مدیریتی"),
+        Triple("مدیریت شهری شهرستان‌ها", "(شهرداری آستانه اشرفیه OR شهرداری سیاهکل OR شهرداری رودسر OR شهرداری رودبار OR شهرداری بندرانزلی OR شهرداری آستارا)", "مدیریتی"),
+        Triple("اخبار ادارات گیلان", "(اداره کل OR مدیرکل OR دستگاه اجرایی) گیلان (افتتاح OR پروژه OR جلسه OR مصوبه OR خدمات)", "استانی"),
+        Triple("خبرهای محلی گیلان", "(لاهیجان OR لنگرود OR رشت OR آستانه اشرفیه OR سیاهکل OR رودسر OR رودبار OR انزلی OR آستارا) (گیلان)", "استانی")
     )
     val results = mutableListOf<NewsArticle>()
     val statuses = mutableListOf<String>()
-    feeds.forEach { feed ->
+    targetedQueries.forEach { query ->
         var count = 0
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(feed.second).openConnection() as HttpURLConnection).apply {
+            val address = "https://news.google.com/rss/search?q=" + Uri.encode(query.second + " when:14d") + "&hl=fa&gl=IR&ceid=IR:fa"
+            connection = (URL(address).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 7000
                 readTimeout = 9000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HamedAI/1.10.2")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HamedAI/1.10.6")
                 setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
             }
             val code = connection.responseCode
             if (code !in 200..299) {
-                statuses.add("${feed.first}: HTTP $code")
+                statuses.add("${query.first}: HTTP $code")
                 return@forEach
             }
             connection.inputStream.use { stream ->
@@ -517,14 +523,14 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                             if ((tag == "item" || tag == "entry") && insideEntry) {
                                 if (title.isNotBlank() && link.startsWith("http")) {
                                     val category = when {
+                                        title.contains(Regex("شهرداری|فرمانداری|استانداری|شورای شهر|شهردار|فرماندار|استاندار")) -> "مدیریتی"
                                         title.contains(Regex("ورزش|فوتبال|والیبال|بسکتبال")) -> "ورزشی"
                                         title.contains(Regex("حادثه|تصادف|آتش.?سوزی|غرق|نجات")) -> "حوادث"
                                         title.contains(Regex("فرهنگ|هنر|جشنواره|موسیقی|کتاب")) -> "فرهنگی"
-                                        title.contains(Regex("انتخابات|دولت|مجلس|وزیر|سیاسی")) -> "سیاسی"
                                         title.contains(Regex("اقتصاد|بازار|قیمت|سرمایه|صادرات")) -> "اقتصادی"
-                                        else -> feed.third
+                                        else -> query.third
                                     }
-                                    results.add(NewsArticle(title, link, source.ifBlank { feed.first }, published, category))
+                                    results.add(NewsArticle(title, link, source.ifBlank { query.first }, published, category))
                                     count++
                                 }
                                 insideEntry = false
@@ -534,17 +540,36 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                     event = parser.next()
                 }
             }
-            statuses.add("${feed.first}: $count خبر")
-        } catch (e: Exception) {
-            statuses.add("${feed.first}: خطای اتصال/خواندن")
+            statuses.add("${query.first}: $count خبر")
+        } catch (_: Exception) {
+            statuses.add("${query.first}: خطای دریافت")
         } finally { connection?.disconnect() }
     }
     try {
         val kh = fetchKhabarfarsiGilan()
         results.addAll(kh.first)
         statuses.add("خبر فارسی گیلان: ${kh.first.size} خبر")
-    } catch (e: Exception) { statuses.add("خبر فارسی گیلان: خطای دریافت") }
-    val unique = results.distinctBy { it.link }.sortedByDescending { it.published }.take(100)
+    } catch (_: Exception) { statuses.add("خبر فارسی گیلان: خطای دریافت") }
+
+    fun priority(article: NewsArticle): Int {
+        val text = (article.title + " " + article.source).lowercase()
+        var score = 0
+        if (text.contains("استانداری") || text.contains("gilan.ir")) score += 100
+        if (text.contains("فرمانداری") || text.contains("فرماندار")) score += 90
+        if (text.contains("شهرداری") || text.contains("شهردار") || text.contains("شورای شهر")) score += 85
+        if (text.contains("لاهیجان") || text.contains("لنگرود") || text.contains("رشت") ||
+            text.contains("آستانه") || text.contains("سیاهکل") || text.contains("رودسر") ||
+            text.contains("رودبار") || text.contains("انزلی") || text.contains("آستارا")) score += 25
+        if (article.category == "مدیریتی") score += 40
+        return score
+    }
+    val unique = results.distinctBy { it.link }
+        .filter { article ->
+            val text = (article.title + " " + article.source).lowercase()
+            text.contains(Regex("گیلان|لاهیجان|لنگرود|رشت|آستانه|سیاهکل|رودسر|رودبار|انزلی|آستارا|شهرداری|فرمانداری|استانداری"))
+        }
+        .sortedWith(compareByDescending<NewsArticle> { priority(it) }.thenByDescending { it.published })
+        .take(20)
     return NewsFetchResult(unique, statuses)
 }
 
