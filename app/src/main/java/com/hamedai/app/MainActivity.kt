@@ -286,6 +286,7 @@ private fun NewsRoomPage() {
     var selectedCategory by remember { mutableStateOf("همه") }
     var rewriteArticle by remember { mutableStateOf<NewsArticle?>(null) }
     var rewrittenText by remember { mutableStateOf("") }
+    var alternativeHeadlines by remember { mutableStateOf<List<String>>(emptyList()) }
     var rewriting by remember { mutableStateOf(false) }
     var rewriteMessage by remember { mutableStateOf("") }
     var sendingTelegram by remember { mutableStateOf(false) }
@@ -340,7 +341,7 @@ private fun NewsRoomPage() {
                     Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
-                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text("بازنویسی برای ابریشم پرس") }
+                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text("بازنویسی برای ابریشم پرس") }
                     }
                 }
             }
@@ -367,7 +368,18 @@ private fun NewsRoomPage() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(articleForRewrite.title, style = MaterialTheme.typography.titleSmall)
                     if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
-                    else OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
+                    else {
+                        OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
+                        if (alternativeHeadlines.isNotEmpty()) {
+                            Text("تیترهای جایگزین؛ برای انتخاب لمس کن", style = MaterialTheme.typography.labelMedium)
+                            alternativeHeadlines.forEach { option ->
+                                TextButton(onClick = {
+                                    val bodyPart = rewrittenText.substringAfter("\\n\\n", "")
+                                    rewrittenText = option + if (bodyPart.isNotBlank()) "\\n\\n" + bodyPart else ""
+                                }, modifier = Modifier.fillMaxWidth()) { Text("✦ $option") }
+                            }
+                        }
+                    }
                     if (rewriting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
@@ -399,18 +411,21 @@ private fun NewsRoomPage() {
                         rewriting = true
                         rewriteMessage = "در حال دریافت متن پیشنهادی از هوش مصنوعی..."
                         try {
+                            val fullArticle = withContext(Dispatchers.IO) { fetchArticleText(articleForRewrite.link) }
                             val sourceFacts = listOf(
-                                "عنوان: ${articleForRewrite.title}",
-                                "منبع درج‌شده: ${articleForRewrite.source}",
+                                "عنوان اولیه: ${articleForRewrite.title}",
+                                "رسانه منتشرکننده (فقط برای راستی‌آزمایی): ${articleForRewrite.source}",
                                 "زمان انتشار: ${articleForRewrite.published}",
-                                "خلاصه در دسترس: ${articleForRewrite.summary.ifBlank { "در صفحه گردآوری خبر، خلاصه‌ای ارائه نشده است." }}",
-                                "نشانی منبع: ${articleForRewrite.link}"
+                                "خلاصه گردآورنده: ${articleForRewrite.summary.ifBlank { "در دسترس نیست." }}",
+                                "متن کامل صفحه اصلی: ${fullArticle.ifBlank { "دریافت متن کامل ممکن نشد؛ فقط اطلاعات بالا در دسترس است." }}",
+                                "نشانی صفحه برای بررسی: ${articleForRewrite.link}"
                             ).joinToString("\\n")
-                            val prompt = """تو دبیر تحریریه کانال تلگرامی ابریشم پرس هستی. خبر منبع را برای انتشار در کانال، با فارسی طبیعی، دقیق، موجز و حرفه‌ای بازنویسی کن.
+                            val prompt = """تو دبیر ارشد تحریریه یک خبرگزاری حرفه‌ای و مسئول آماده‌سازی خبر برای ابریشم پرس هستی. ابتدا تمام اطلاعات منبع را بخوان و خبر را بر اساس ارزش خبری و هرم وارونه تنظیم کن.
 
-قالب خروجی دقیقاً این باشد:
-- یک تیتر خبری روشن و جذاب در سطر اول
-- پس از تیتر، متن را در ۲ تا ۴ پاراگراف منسجم و روان تنظیم کن؛ اگر منبع کوتاه است، کوتاه‌تر بنویس و اگر اطلاعات مستند بیشتری دارد، آن‌ها را کامل‌تر پوشش بده.
+قالب خروجی فقط یک JSON معتبر و بدون Markdown باشد:
+{"headline":"تیتر اصلی","alternatives":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"body":"متن کامل خبر در ۲ تا ۴ پاراگراف"}
+- سه تیتر جایگزین باید واقعاً از نظر زاویه و ساختار متفاوت باشند، اما همگی دقیق و وفادار به منبع بمانند.
+- بدنه خبر را در ۲ تا ۴ پاراگراف منسجم و روان تنظیم کن؛ اگر منبع کوتاه است کوتاه‌تر بنویس و اطلاعات مستند را کامل پوشش بده.
 - متن باید یک بازنویسی خبری کامل و قابل انتشار باشد، نه صرفاً تکرار تیتر یا خلاصه‌ای یک‌جمله‌ای.
 - نام رسانه، ناشر، منبع، نشانی اینترنتی یا عبارت انتسابی را در متن نهایی خبر نیاور؛ اطلاعات منبع فقط برای بررسی صحت خبر است.
 
@@ -425,13 +440,25 @@ private fun NewsRoomPage() {
 - اگر داده‌ها ناقص یا مبهم‌اند، همان بخش را با احتیاط و بدون حدس بنویس؛ ابهام را به ادعای قطعی تبدیل نکن.
 - اگر فقط تیتر یا خلاصه کوتاه در دسترس است، به همان میزان اطلاعات وفادار بمان؛ متن را با جمله‌های بی‌اطلاعات و ساختگی طولانی نکن.
 - اطلاعات مربوط به منبع فقط برای راستی‌آزمایی و فهم متن استفاده می‌شود و نباید در خروجی منتشرشده ظاهر شود.
-- خروجی فقط شامل تیتر و بدنه خبر باشد. هیچ خط منبع، نام رسانه، لینک، لید جداگانه، برچسب «خلاصه خبر» یا «متن خبر»، مقدمه یا توضیحی درباره فرایند بازنویسی ننویس.
+- در فیلد body فقط بدنه خبر باشد؛ تیتر را در بدنه تکرار نکن. هیچ خط منبع، نام رسانه، لینک، لید جداگانه، مقدمه یا توضیح فرایند ننویس.
+- اگر متن کامل دریافت نشده، فقط از داده‌های موجود استفاده کن و خبر را با اطلاعات حدسی گسترش نده.
 - هیچ امضا، شناسه، لینک یا تبلیغ ثابت کانال را به انتهای خبر اضافه نکن؛ متن باید بدون امضای کانال تمام شود.
 
 اطلاعات منبع:
 $sourceFacts"""
-                            rewrittenText = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt) }
-                            rewriteMessage = "پیش‌نویس آماده است؛ پیش از انتشار بررسی و ویرایش کن."
+                            val answer = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt) }
+                            val jsonText = Regex("\\{[\\s\\S]*\\}").find(answer)?.value
+                                ?: throw IllegalStateException("پاسخ مدل قالب JSON نداشت.")
+                            val json = JSONObject(jsonText)
+                            val headline = json.optString("headline").trim()
+                            val body = json.optString("body").trim()
+                            if (headline.isBlank() || body.isBlank()) throw IllegalStateException("تیتر یا بدنه خبر خالی است.")
+                            alternativeHeadlines = json.optJSONArray("alternatives")?.let { arr ->
+                                (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() }.distinct().take(3)
+                            } ?: emptyList()
+                            rewrittenText = "$headline\\n\\n$body"
+                            rewriteMessage = if (fullArticle.isNotBlank()) "متن صفحه اصلی بررسی و پیش‌نویس تحریریه آماده شد؛ پیش از انتشار راستی‌آزمایی کن."
+                                else "متن کامل منبع در دسترس نبود؛ پیش‌نویس بر اساس اطلاعات موجود ساخته شد. قبل از انتشار بررسی کن."
                         } catch (e: Exception) {
                             rewriteMessage = "بازنویسی ناموفق بود: ${e.message ?: "خطای نامشخص"}"
                         } finally { rewriting = false }
@@ -509,6 +536,27 @@ private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
             output.add(NewsArticle(title, absolute, "خبر فارسی / رسانه گردآورنده", "", "اجتماعی", excerpt))
         }
         return output.distinctBy { it.link }.take(60) to code
+    } finally { connection.disconnect() }
+}
+
+private fun fetchArticleText(address: String): String {
+    if (!address.startsWith("http://") && !address.startsWith("https://")) return ""
+    val connection = URL(address).openConnection() as HttpURLConnection
+    try {
+        connection.connectTimeout = 12000
+        connection.readTimeout = 16000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+        connection.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        val code = connection.responseCode
+        if (code !in 200..299) return ""
+        val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(1_500_000) }
+        val focused = Regex("""(?is)<(article|main)[^>]*>(.*?)</\\1>""").findAll(html)
+            .map { it.groupValues[2] }.maxByOrNull { it.length } ?: html
+        val withoutNoise = focused.replace(Regex("""(?is)<(script|style|nav|header|footer|aside|form)[^>]*>.*?</\\1>"""), " ")
+        return cleanNewsHtml(withoutNoise).take(14000)
+    } catch (_: Exception) {
+        return ""
     } finally { connection.disconnect() }
 }
 
@@ -719,6 +767,7 @@ private fun JournalismPage() {
     var showImageDialog by remember { mutableStateOf(false) }
     var aiGenerating by remember { mutableStateOf(false) }
     var aiMessage by remember { mutableStateOf("") }
+    var alternativeHeadlines by remember { mutableStateOf<List<String>>(emptyList()) }
     var imageUrl by remember { mutableStateOf("") }
     var categories by remember { mutableStateOf<List<WpCategory>>(emptyList()) }
     var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -763,23 +812,50 @@ private fun JournalismPage() {
             scope.launch {
                 aiGenerating = true; aiMessage = "هوش مصنوعی در حال بررسی متن خبر است..."
                 try {
-                    val prompt = """از متن خبری زیر فقط یک تیتر خبری دقیق و یک لید حرفه‌ای فارسی تولید کن. واقعیت جدید نساز و هیچ اطلاعاتی را حدس نزن. خروجی فقط JSON معتبر با دو کلید headline و lead باشد.
+                    val prompt = """تو دبیر ارشد سرویس خبر یک رسانه حرفه‌ای فارسی‌زبان هستی. متن خبرنگار را با معیارهای روزنامه‌نگاری حرفه‌ای تحلیل کن.
+خروجی فقط JSON معتبر و بدون Markdown با این ساختار باشد:
+{"headlines":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"lead":"لید نهایی"}
+معیارهای تیتر:
+- سه تیتر از نظر زاویه و ساختار متفاوت باشند: رسمی و مستقیم؛ رسانه‌ای و دارای ارزش خبری؛ کوتاه و مناسب شبکه اجتماعی.
+- تیتر دقیق، روشن، مشخص و ترجیحاً ۸ تا ۱۴ واژه باشد؛ فعل و کنش اصلی خبر را تا حد امکان روشن کند.
+- از کلی‌گویی، عبارت‌های اداری بی‌اثر، بازی با کلمات، ابهام، اغراق، کلیک‌بیت و تکرار عین عبارت متن دوری کن.
+- مهم‌ترین ارزش خبری را برجسته کن؛ اگر خبر درباره تصمیم، تغییر، رویداد یا پیامد مشخصی است همان را در تیتر بیاور.
+معیارهای لید:
+- یک پاراگراف مستقل، حدود ۳۰ تا ۵۰ واژه و مکمل تیتر باشد، نه تکرار آن.
+- اصل رویداد و مهم‌ترین اطلاعات پاسخ‌گوی چه کسی، چه چیزی، کجا و چه زمانی را در صورت وجود بیان کند.
+- با مهم‌ترین خبر شروع شود؛ مقدمه‌چینی، تعارف، توصیف‌های تبلیغاتی و عبارت‌های کلیشه‌ای نداشته باشد.
+اصول صحت:
+- هیچ نام، سمت، تاریخ، عدد، مکان، نقل‌قول، علت یا پیامدی را که در متن نیست اضافه نکن.
+- اگر اطلاعاتی موجود نیست، حذفش کن؛ حدس نزن و ابهام را قطعی جلوه نده.
+- اعداد و نام‌ها را عیناً حفظ کن. لحن فارسی معیار، روان و خبری باشد.
+- فقط JSON خواسته‌شده را برگردان؛ توضیح اضافه ننویس.
 متن خبر:
 $body"""
                     val answer = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt) }
                     val jsonText = Regex("\\{[\\s\\S]*\\}").find(answer)?.value
-                    if (jsonText != null) {
-                        val json = JSONObject(jsonText)
-                        headline = json.optString("headline", "").trim()
-                        lead = json.optString("lead", "").trim()
-                        if (headline.isBlank() || lead.isBlank()) throw IllegalStateException("تیتر یا لید از پاسخ استخراج نشد.")
-                    } else throw IllegalStateException("پاسخ مدل قالب JSON نداشت: $answer")
+                        ?: throw IllegalStateException("پاسخ مدل قالب JSON نداشت.")
+                    val json = JSONObject(jsonText)
+                    val headlineArray = json.optJSONArray("headlines")
+                    alternativeHeadlines = headlineArray?.let { arr ->
+                        (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() }.distinct().take(3)
+                    } ?: emptyList()
+                    headline = alternativeHeadlines.firstOrNull().orEmpty()
+                    lead = json.optString("lead", "").trim()
+                    if (headline.isBlank() || lead.isBlank()) throw IllegalStateException("تیتر یا لید از پاسخ استخراج نشد.")
                     aiMessage = "تیتر و لید پیشنهادی آماده شد؛ قبل از انتشار بررسی و در صورت نیاز ویرایش کن."
                 } catch (e: Exception) { aiMessage = "تولید تیتر و لید ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
                 finally { aiGenerating = false }
             }
         }, enabled = body.isNotBlank() && !aiGenerating, modifier = Modifier.fillMaxWidth()) {
             Text(if (aiGenerating) "در حال تولید تیتر و لید..." else "✦ تولید تیتر و لید با هوش مصنوعی")
+        }
+        if (alternativeHeadlines.isNotEmpty()) {
+            Text("سه پیشنهاد تیتر؛ برای انتخاب لمس کن", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            alternativeHeadlines.forEachIndexed { index, option ->
+                OutlinedButton(onClick = { headline = option }, modifier = Modifier.fillMaxWidth()) {
+                    Text("${index + 1}. $option")
+                }
+            }
         }
         if (aiMessage.isNotBlank()) Text(aiMessage, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary)
@@ -836,7 +912,7 @@ $body"""
             if (publishMessage.isNotBlank()) Text(publishMessage, color = MaterialTheme.colorScheme.primary)
         }
         TextButton(onClick = {
-            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet(); aiMessage = ""
+            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet(); aiMessage = ""; alternativeHeadlines = emptyList()
         }, modifier = Modifier.align(Alignment.End)) { Text("پاک‌کردن فرم") }
     }
     if (showImageDialog) {
