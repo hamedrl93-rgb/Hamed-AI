@@ -374,8 +374,8 @@ private fun NewsRoomPage() {
                             Text("تیترهای جایگزین؛ برای انتخاب لمس کن", style = MaterialTheme.typography.labelMedium)
                             alternativeHeadlines.forEach { option ->
                                 TextButton(onClick = {
-                                    val bodyPart = rewrittenText.substringAfter("\\n\\n", "")
-                                    rewrittenText = option + if (bodyPart.isNotBlank()) "\\n\\n" + bodyPart else ""
+                                    val bodyPart = rewrittenText.substringAfter("\n\n", "")
+                                    rewrittenText = option + if (bodyPart.isNotBlank()) "\n\n" + bodyPart else ""
                                 }, modifier = Modifier.fillMaxWidth()) { Text("✦ $option") }
                             }
                         }
@@ -419,7 +419,7 @@ private fun NewsRoomPage() {
                                 "خلاصه گردآورنده: ${articleForRewrite.summary.ifBlank { "در دسترس نیست." }}",
                                 "متن کامل صفحه اصلی: ${fullArticle.ifBlank { "دریافت متن کامل ممکن نشد؛ فقط اطلاعات بالا در دسترس است." }}",
                                 "نشانی صفحه برای بررسی: ${articleForRewrite.link}"
-                            ).joinToString("\\n")
+                            ).joinToString("\n")
                             val prompt = """تو دبیر ارشد تحریریه یک خبرگزاری حرفه‌ای و مسئول آماده‌سازی خبر برای ابریشم پرس هستی. ابتدا تمام اطلاعات منبع را بخوان و خبر را بر اساس ارزش خبری و هرم وارونه تنظیم کن.
 
 قالب خروجی فقط یک JSON معتبر و بدون Markdown باشد:
@@ -456,7 +456,7 @@ $sourceFacts"""
                             alternativeHeadlines = json.optJSONArray("alternatives")?.let { arr ->
                                 (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() }.distinct().take(3)
                             } ?: emptyList()
-                            rewrittenText = "$headline\\n\\n$body"
+                            rewrittenText = "$headline\n\n$body"
                             rewriteMessage = if (fullArticle.isNotBlank()) "متن صفحه اصلی بررسی و پیش‌نویس تحریریه آماده شد؛ پیش از انتشار راستی‌آزمایی کن."
                                 else "متن کامل منبع در دسترس نبود؛ پیش‌نویس بر اساس اطلاعات موجود ساخته شد. قبل از انتشار بررسی کن."
                         } catch (e: Exception) {
@@ -551,9 +551,9 @@ private fun fetchArticleText(address: String): String {
         val code = connection.responseCode
         if (code !in 200..299) return ""
         val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(1_500_000) }
-        val focused = Regex("""(?is)<(article|main)[^>]*>(.*?)</\\1>""").findAll(html)
+        val focused = Regex("""(?is)<(article|main)[^>]*>(.*?)</\1>""").findAll(html)
             .map { it.groupValues[2] }.maxByOrNull { it.length } ?: html
-        val withoutNoise = focused.replace(Regex("""(?is)<(script|style|nav|header|footer|aside|form)[^>]*>.*?</\\1>"""), " ")
+        val withoutNoise = focused.replace(Regex("""(?is)<(script|style|nav|header|footer|aside|form)[^>]*>.*?</\1>"""), " ")
         return cleanNewsHtml(withoutNoise).take(14000)
     } catch (_: Exception) {
         return ""
@@ -989,7 +989,7 @@ private fun publishWordPress(context: Context, headline: String, lead: String, b
         val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         if (code in 200..299) {
             val result = JSONObject(response)
-            return "خبر با موفقیت منتشر شد.\\n" + result.optString("link")
+            return "خبر با موفقیت منتشر شد.\n" + result.optString("link")
         }
         val detail = try { JSONObject(response).optString("message", response) } catch (_: Exception) { response }
         return "خطای وردپرس ($code): $detail"
