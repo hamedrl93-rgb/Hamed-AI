@@ -510,6 +510,46 @@ private fun sendNewsToTelegram(text: String, sourceUrl: String): String {
     } finally { connection.disconnect() }
 }
 
+private fun sendPhotoCaptionToTelegram(photoUrl: String, caption: String, publishedUrl: String): String {
+    require(photoUrl.startsWith("https://")) { "لینک مستقیم تصویر باید HTTPS باشد." }
+    require(publishedUrl.startsWith("https://")) { "لینک مطلب منتشرشده در سایت ابریشم پرس را وارد کن." }
+    require(caption.isNotBlank()) { "کپشن خالی است." }
+    require(caption.codePointCount(0, caption.length) <= 1024) { "کپشن از محدودیت ۱۰۲۴ نویسه تلگرام بیشتر است." }
+    val endpoint = "https://abrisham-telegram-publisher.hamedrl93.workers.dev/telegram/send"
+    val digestInput = "$publishedUrl|$photoUrl|$caption"
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(digestInput.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    val payload = JSONObject()
+        .put("channel", "@abrishampress")
+        .put("photoUrl", photoUrl)
+        .put("caption", caption)
+        .put("sourceUrl", publishedUrl)
+        .put("idempotencyKey", digest)
+    val connection = URL(endpoint).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 25000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.setRequestProperty("Accept", "application/json")
+        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val response = try { JSONObject(responseText) } catch (_: Exception) {
+            JSONObject().put("message", responseText)
+        }
+        if (code !in 200..299 || !response.optBoolean("ok", false)) {
+            val detail = response.optString("error").ifBlank { response.optString("message") }
+            throw IllegalStateException(detail.ifBlank { "پاسخ سرور HTTP $code" })
+        }
+        if (response.optBoolean("duplicate", false)) return "این مطلب قبلاً همراه عکس در کانال منتشر شده است."
+        return "عکس و کپشن با موفقیت در کانال ابریشم پرس منتشر شد."
+    } finally { connection.disconnect() }
+}
+
 private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
     val connection = URL("https://khabarfarsi.com/city/1080").openConnection() as HttpURLConnection
     try {
@@ -769,12 +809,24 @@ private fun JournalismPage() {
     var aiMessage by remember { mutableStateOf("") }
     var alternativeHeadlines by remember { mutableStateOf<List<String>>(emptyList()) }
     var imageUrl by remember { mutableStateOf("") }
+    var publishedPostUrl by remember { mutableStateOf("") }
+    var sendingPhotoTelegram by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf<List<WpCategory>>(emptyList()) }
     var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var categoryMessage by remember { mutableStateOf("برای دریافت دسته‌بندی‌ها، دکمه دریافت را بزن.") }
     var loadingCategories by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val body = bodyValue.text
+    val telegramImageUrl = Regex("""!\[تصویر\]\((https?://[^)]+)\)""")
+        .findAll(body).lastOrNull()?.groupValues?.getOrNull(1).orEmpty()
+    val telegramCaption = buildString {
+        append("📰 ").append(headline.trim())
+        append("\n\n").append(lead.trim())
+        append("\n\n🔗 ").append(publishedPostUrl.trim())
+        append("\n\nــــــــــــــــــــ\n\n")
+        append("بله\n🆔 https://ble.ir/abrishampress")
+        append("\n\nتلگرام\n🆔 https://t.me/abrishampress")
+    }
 
     fun copyText(value: String, label: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -889,6 +941,49 @@ $body"""
             HorizontalDivider()
             Text("پیش‌نمایش خبر", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) { Text(formattedNews, Modifier.padding(16.dp)) }
+            OutlinedTextField(
+                value = publishedPostUrl,
+                onValueChange = { publishedPostUrl = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("لینک مطلب منتشرشده در سایت ابریشم پرس") },
+                placeholder = { Text("پس از انتشار در سایت، لینک اینجا قرار می‌گیرد.") },
+                singleLine = true
+            )
+            Text("پیش‌نمایش کپشن عکس تلگرام", style = MaterialTheme.typography.titleMedium)
+            Card(Modifier.fillMaxWidth()) { Text(telegramCaption, Modifier.padding(14.dp)) }
+            Text(
+                if (telegramImageUrl.isBlank()) "برای ارسال عکس، ابتدا لینک مستقیم تصویر را در متن خبر درج کن."
+                else "تصویر آماده ارسال است: ${telegramImageUrl.take(70)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        sendingPhotoTelegram = true
+                        try {
+                            val count = telegramCaption.codePointCount(0, telegramCaption.length)
+                            if (count > 1024) {
+                                throw IllegalStateException("کپشن بیش از محدودیت ۱۰۲۴ نویسه تلگرام است؛ لید را کوتاه‌تر کن.")
+                            }
+                            val result = withContext(Dispatchers.IO) {
+                                sendPhotoCaptionToTelegram(telegramImageUrl, telegramCaption, publishedPostUrl.trim())
+                            }
+                            aiMessage = result
+                        } catch (e: Exception) {
+                            aiMessage = "ارسال عکس انجام نشد: ${e.message ?: "خطای ارتباط"}"
+                        } finally { sendingPhotoTelegram = false }
+                    }
+                },
+                enabled = !sendingPhotoTelegram && telegramImageUrl.isNotBlank() &&
+                    headline.isNotBlank() && lead.isNotBlank() &&
+                    publishedPostUrl.startsWith("https://"),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (sendingPhotoTelegram) "در حال ارسال عکس و کپشن..." else "📷 ارسال عکس و کپشن به تلگرام")
+            }
+            if (aiMessage.isNotBlank()) Text(aiMessage, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary)
             Button(onClick = { copyText(formattedNews, "خبر آماده انتشار") }, modifier = Modifier.fillMaxWidth()) {
                 Text("کپی متن کامل برای تلگرام")
             }
@@ -903,6 +998,10 @@ $body"""
                     publishMessage = try {
                         withContext(Dispatchers.IO) { publishWordPress(context, headline, lead, body, selectedIds) }
                     } catch (e: Exception) { "خطا در ارسال: " + (e.message ?: "ارتباط برقرار نشد") }
+                    val publishedLink = Regex("""https?://\S+""").find(publishMessage)?.value?.trimEnd('.', ',', ')')
+                    if (publishMessage.contains("خبر با موفقیت منتشر شد") && !publishedLink.isNullOrBlank()) {
+                        publishedPostUrl = publishedLink
+                    }
                     publishing = false
                 }
             }, enabled = !publishing && headline.isNotBlank() && body.isNotBlank(),
@@ -912,7 +1011,7 @@ $body"""
             if (publishMessage.isNotBlank()) Text(publishMessage, color = MaterialTheme.colorScheme.primary)
         }
         TextButton(onClick = {
-            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet(); aiMessage = ""; alternativeHeadlines = emptyList()
+            headline = ""; lead = ""; bodyValue = TextFieldValue(""); showPreview = false; selectedIds = emptySet(); aiMessage = ""; alternativeHeadlines = emptyList(); publishedPostUrl = ""
         }, modifier = Modifier.align(Alignment.End)) { Text("پاک‌کردن فرم") }
     }
     if (showImageDialog) {
