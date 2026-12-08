@@ -446,7 +446,7 @@ private fun NewsRoomPage() {
 
 اطلاعات منبع:
 $sourceFacts"""
-                            val answer = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt) }
+                            val answer = withContext(Dispatchers.IO) { requestCloudflarePrompt(context, prompt.take(11500)) }
                             val jsonText = Regex("\\{[\\s\\S]*\\}").find(answer)?.value
                                 ?: throw IllegalStateException("پاسخ مدل قالب JSON نداشت.")
                             val json = JSONObject(jsonText)
