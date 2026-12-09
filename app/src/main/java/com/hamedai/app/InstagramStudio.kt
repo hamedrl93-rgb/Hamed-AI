@@ -40,7 +40,7 @@ fun InstagramStudioPage() {
     var status by remember { mutableStateOf("عکس خبر را انتخاب کن و تیتر را وارد کن.") }
     var saving by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        sourcePhoto = uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use(BitmapFactory::decodeStream) }.getOrNull() }
+        sourcePhoto = uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use { input -> BitmapFactory.decodeStream(input) } }.getOrNull() }
         rendered = null
         status = if (sourcePhoto != null) "عکس دریافت شد؛ تیتر را وارد و پیش‌نمایش را بساز." else "خواندن تصویر ناموفق بود."
     }
