@@ -76,7 +76,14 @@ internal fun DrugFinderPage() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        PageHeader("دارویاب هوشمند", "جست‌وجوی اطلاعات دارو و بررسی تصویر بسته‌بندی", "💊")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("💊", fontSize = 30.sp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("دارویاب هوشمند", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                Text("جست‌وجوی اطلاعات دارو و بررسی تصویر بسته‌بندی", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
 
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
