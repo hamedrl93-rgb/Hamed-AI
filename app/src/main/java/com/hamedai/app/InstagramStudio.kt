@@ -37,7 +37,7 @@ fun InstagramStudioPage() {
     var saving by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         photoUri = uri
-        preview = uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use(BitmapFactory::decodeStream) }.getOrNull() }
+        preview = uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use { input -> BitmapFactory.decodeStream(input) } }.getOrNull() }
         status = if (preview != null) "عکس دریافت شد. متن را تکمیل و پیش‌نمایش را بساز." else "خواندن تصویر ناموفق بود."
     }
     val categories = listOf("لاهیجان", "لنگرود", "رشت", "انزلی", "آستانه", "سیاهکل", "اجتماعی", "سیاسی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی", "گردشگری")
@@ -47,13 +47,6 @@ fun InstagramStudioPage() {
         Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("انتخاب عکس از گوشی") }
         preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 240.dp)) }
         OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("دسته‌بندی روی تصویر") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            categories.chunked(3).forEach { group ->
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    group.forEach { item -> FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) }) }
-                }
-            }
-        }
         OutlinedTextField(headline, { headline = it }, Modifier.fillMaxWidth(), label = { Text("تیتر خبر") }, minLines = 2)
         OutlinedTextField(subtitle, { subtitle = it }, Modifier.fillMaxWidth(), label = { Text("زیرتیتر (اختیاری)") }, minLines = 2)
         Button(onClick = {
