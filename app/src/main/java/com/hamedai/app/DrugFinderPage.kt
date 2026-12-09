@@ -107,7 +107,9 @@ internal fun DrugFinderPage() {
                             photoResult = ""
                             status = "در حال جست‌وجو در منابع دارویی..."
                             try {
-                                results = withContext(Dispatchers.IO) { searchDrugSources(query.trim()) }
+                                val worker = context.getSharedPreferences("hamed_ai_cloudflare", Context.MODE_PRIVATE)
+                                .getString("worker_url", "")?.trim()?.trimEnd('/') .orEmpty()
+                            results = withContext(Dispatchers.IO) { searchDrugSources(query.trim(), worker) }
                                 status = if (results.isEmpty()) "نتیجه‌ای در منابع متصل پیدا نشد. املای نام یا نام انگلیسی را امتحان کن."
                                     else "${results.size} نتیجه از RxNorm و اطلاعات تکمیلی openFDA دریافت شد."
                             } catch (e: Exception) {
@@ -230,7 +232,7 @@ private fun identifyDrugImage(worker: String, imageBytes: ByteArray): String {
     } finally { connection.disconnect() }
 }
 
-private fun searchDrugSources(query: String): List<DrugSearchResult> {
+private fun searchDrugSources(query: String, worker: String): List<DrugSearchResult> {
     val encoded = URLEncoder.encode(query, "UTF-8")
     val rxJson = getDrugJson("https://rxnav.nlm.nih.gov/REST/drugs.json?name=$encoded")
     val groups = rxJson.optJSONObject("drugGroup")?.optJSONArray("conceptGroup") ?: return emptyList()
@@ -247,7 +249,7 @@ private fun searchDrugSources(query: String): List<DrugSearchResult> {
         }
         if (matches.size >= 6) break
     }
-    return matches.map { (name, id) ->
+    val rawResults = matches.map { (name, id) ->
         val fda = runCatching { getOpenFdaLabel(name) }.getOrNull()
         DrugSearchResult(
             name = name,
@@ -260,6 +262,49 @@ private fun searchDrugSources(query: String): List<DrugSearchResult> {
             contraindications = fda?.optJSONArray("contraindications")?.optString(0).orEmpty()
         )
     }
+    if (!worker.startsWith("https://")) return rawResults
+    return translateDrugResults(worker, rawResults)
+}
+
+private fun translateDrugResults(worker: String, items: List<DrugSearchResult>): List<DrugSearchResult> {
+    val fields = mutableListOf<String>()
+    items.forEach { item ->
+        fields.addAll(listOf(item.name, item.genericName, item.brandNames, item.purpose, item.warnings, item.adverseReactions, item.contraindications))
+    }
+    val translated = translateDrugTexts(worker, fields)
+    var index = 0
+    return items.map { item ->
+        val values = (0 until 7).map { translated.getOrElse(index++) { "" } }
+        item.copy(
+            name = values[0].ifBlank { item.name },
+            genericName = values[1],
+            brandNames = values[2],
+            purpose = values[3],
+            warnings = values[4],
+            adverseReactions = values[5],
+            contraindications = values[6],
+            source = "RxNorm / FDA (ترجمه فارسی)"
+        )
+    }
+}
+
+private fun translateDrugTexts(worker: String, texts: List<String>): List<String> {
+    val payload = JSONObject().put("texts", org.json.JSONArray(texts))
+    val connection = URL("$worker/drug/translate").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 20000
+        connection.readTimeout = 120000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException(JSONObject(body).optString("error", "ترجمه اطلاعات دارو انجام نشد."))
+        val array = JSONObject(body).optJSONArray("translations") ?: return texts
+        return texts.indices.map { i -> array.optString(i, texts[i]) }
+    } finally { connection.disconnect() }
 }
 
 private fun getOpenFdaLabel(name: String): JSONObject? {
