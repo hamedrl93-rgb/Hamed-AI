@@ -25,6 +25,44 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     if (url.pathname === "/") return json({ service: "Hamed AI Cloudflare Gateway", status: "ok" });
+    if (url.pathname === "/drug/translate") {
+      if (request.method !== "POST") return json({ error: "فقط درخواست POST پذیرفته می‌شود." }, 405);
+      if (!env.AI) return json({ error: "اتصال Workers AI فعال نیست." }, 503);
+      let body;
+      try {
+        const raw = await request.text();
+        if (raw.length > 30000) return json({ error: "حجم متن برای ترجمه بیش از حد مجاز است." }, 413);
+        body = JSON.parse(raw);
+      } catch {
+        return json({ error: "درخواست ترجمه معتبر نیست." }, 400);
+      }
+      if (!Array.isArray(body.texts) || body.texts.length > 49 || body.texts.some(x => typeof x !== "string" || x.length > 12000)) {
+        return json({ error: "فهرست متن‌های ارسالی معتبر نیست." }, 400);
+      }
+      try {
+        const prompt = "متن‌های زیر از برچسب رسمی دارو و پایگاه‌های اطلاعات دارویی استخراج شده‌اند. همه متن‌ها را دقیق، روان و کامل به فارسی معیار ترجمه کن. خروجی فقط یک آرایه JSON معتبر از رشته‌ها باشد و ترتیب و تعداد دقیقاً حفظ شود. نام‌های تجاری، نام ژنریک، نام ماده مؤثره، واحدها، اعداد، درصدها، علائم اختصاری و شناسه‌ها را حذف یا تغییر نده؛ در صورت نیاز معادل فارسی را کنار نام اصلی بیاور. هیچ خلاصه‌سازی، تفسیر پزشکی یا توصیه درمانی اضافه نکن. متن‌های خالی را خالی برگردان.\\n\\n" + JSON.stringify(body.texts);
+        const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+          messages: [
+            { role: "system", content: "تو مترجم تخصصی متون دارویی هستی. فقط فارسی بنویس و ساختار JSON خواسته‌شده را دقیق رعایت کن." },
+            { role: "user", content: prompt }
+          ],
+          max_tokens: 5000,
+          temperature: 0.1
+        });
+        const rawAnswer = typeof result?.response === "string" ? result.response.trim() : "";
+        const start = rawAnswer.indexOf("[");
+        const end = rawAnswer.lastIndexOf("]");
+        if (start < 0 || end <= start) throw new Error("پاسخ ترجمه JSON معتبر نیست.");
+        const translations = JSON.parse(rawAnswer.slice(start, end + 1));
+        if (!Array.isArray(translations) || translations.length !== body.texts.length || translations.some(x => typeof x !== "string")) {
+          throw new Error("ساختار ترجمه با متن‌های ورودی مطابقت ندارد.");
+        }
+        return json({ translations });
+      } catch (error) {
+        return json({ error: "ترجمه فارسی اطلاعات دارو انجام نشد: " + (error?.message || "unknown") }, 502);
+      }
+    }
+
     if (url.pathname === "/drug/identify") {
       if (request.method !== "POST") return json({ error: "فقط درخواست POST پذیرفته می‌شود." }, 405);
       if (!env.AI) return json({ error: "اتصال Workers AI فعال نیست." }, 503);
@@ -52,7 +90,16 @@ export default {
         });
         const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
         if (!answer) return json({ error: "مدل بینایی پاسخ قابل‌خواندن برنگرداند." }, 502);
-        return json({ response: answer, model: "@cf/moondream/moondream3.1-9B-A2B" });
+        const translated = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+          messages: [
+            { role: "system", content: "تو مترجم تخصصی متون دارویی هستی. پاسخ را دقیق و روان به فارسی معیار ترجمه کن. نام لاتین دارو، ماده مؤثره، شرکت، اعداد، واحدها و تاریخ‌ها را حفظ کن و در صورت امکان معادل فارسی را کنار نام اصلی بیاور. چیزی به اطلاعات تصویر اضافه یا از خودت حدس نزن." },
+            { role: "user", content: "متن زیر را بدون افزودن اطلاعات تازه به فارسی ترجمه کن:\\n\\n" + answer }
+          ],
+          max_tokens: 1200,
+          temperature: 0.1
+        });
+        const persianAnswer = typeof translated?.response === "string" && translated.response.trim() ? translated.response.trim() : answer;
+        return json({ response: persianAnswer, model: "@cf/moondream/moondream3.1-9B-A2B + Persian translation" });
       } catch (error) {
         return json({ error: "خطا در تحلیل تصویر دارو: " + (error?.message || "unknown") }, 502);
       }
