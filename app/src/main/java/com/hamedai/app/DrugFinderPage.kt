@@ -175,6 +175,8 @@ internal fun DrugFinderPage() {
                 Text("توجه پزشکی", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 Text("اطلاعات این بخش آموزشی است و جایگزین نظر پزشک یا داروساز نیست. دوز مصرف را خودسرانه تغییر نده. اطلاعات موجودی و عرضه داروخانه‌ها در این نسخه ارائه نمی‌شود.",
                     style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(4.dp))
+                Text("این محصول از داده‌های عمومی کتابخانه ملی پزشکی ایالات متحده (NLM)، مؤسسه ملی سلامت (NIH) استفاده می‌کند. NLM مسئول این محصول نیست و آن را تأیید یا توصیه نمی‌کند.", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
