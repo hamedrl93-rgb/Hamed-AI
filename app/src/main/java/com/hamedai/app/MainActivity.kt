@@ -47,7 +47,7 @@ private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStat
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
-    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس")
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), INSTAGRAM("استودیوی اینستاگرام")
 }
 
 class MainActivity : ComponentActivity() {
@@ -152,6 +152,7 @@ private fun HamedAiApp() {
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> ITToolsPage()
                 AppPage.NEWS -> NewsRoomPage()
+                AppPage.INSTAGRAM -> InstagramStudioPage()
             }
         }
     }
@@ -247,7 +248,8 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             Triple("ابزارهای کاربردی", "⚒", AppPage.IT),
             Triple("اخبار و رسانه", "▤", AppPage.JOURNALISM),
             Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM),
-            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS)
+            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),
+            Triple("استودیوی اینستاگرام", "◎", AppPage.INSTAGRAM)
         )
         shortcuts.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
