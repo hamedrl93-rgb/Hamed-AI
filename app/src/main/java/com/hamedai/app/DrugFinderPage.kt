@@ -108,8 +108,9 @@ internal fun DrugFinderPage() {
                             status = "در حال جست‌وجو در منابع دارویی..."
                             try {
                                 val worker = context.getSharedPreferences("hamed_ai_cloudflare", Context.MODE_PRIVATE)
-                                .getString("worker_url", "")?.trim()?.trimEnd('/') .orEmpty()
-                            results = withContext(Dispatchers.IO) { searchDrugSources(query.trim(), worker) }
+                                .getString("worker_url", "")?.trim()?.trimEnd('/').orEmpty()
+                                if (!worker.startsWith("https://")) throw IllegalStateException("برای نمایش فارسی، نشانی Cloudflare را در تنظیمات هوش مصنوعی ذخیره کن.")
+                                results = withContext(Dispatchers.IO) { searchDrugSources(query.trim(), worker) }
                                 status = if (results.isEmpty()) "نتیجه‌ای در منابع متصل پیدا نشد. املای نام یا نام انگلیسی را امتحان کن."
                                     else "${results.size} نتیجه از RxNorm و اطلاعات تکمیلی openFDA دریافت شد."
                             } catch (e: Exception) {
@@ -262,7 +263,8 @@ private fun searchDrugSources(query: String, worker: String): List<DrugSearchRes
             contraindications = fda?.optJSONArray("contraindications")?.optString(0).orEmpty()
         )
     }
-    if (!worker.startsWith("https://")) return rawResults
+    if (rawResults.isEmpty()) return rawResults
+    if (!worker.startsWith("https://")) throw IllegalStateException("برای ترجمه فارسی اطلاعات دارو، اتصال Cloudflare لازم است.")
     return translateDrugResults(worker, rawResults)
 }
 
