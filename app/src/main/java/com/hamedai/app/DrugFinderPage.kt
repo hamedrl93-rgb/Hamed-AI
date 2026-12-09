@@ -1,6 +1,8 @@
 package com.hamedai.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -187,9 +189,20 @@ private fun DrugInfoRow(label: String, value: String) {
 }
 
 private fun readDrugImage(context: Context, uri: Uri): ByteArray {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        ?: throw IllegalStateException("خواندن تصویر انتخاب‌شده ممکن نشد.")
-    if (bytes.size > 5 * 1024 * 1024) throw IllegalStateException("حجم عکس بیشتر از ۵ مگابایت است؛ تصویر کوچک‌تری انتخاب کن.")
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: throw IllegalStateException("خواندن تصویر انتخاب‌شده ممکن نشد؛ یک عکس JPG یا PNG انتخاب کن.")
+    val maxSide = 1600
+    val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
+    val resized = if (scale < 1f) Bitmap.createScaledBitmap(
+        bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+        (bitmap.height * scale).toInt().coerceAtLeast(1), true
+    ) else bitmap
+    val output = java.io.ByteArrayOutputStream()
+    resized.compress(Bitmap.CompressFormat.JPEG, 84, output)
+    if (resized !== bitmap) resized.recycle()
+    bitmap.recycle()
+    val bytes = output.toByteArray()
+    if (bytes.size > 5 * 1024 * 1024) throw IllegalStateException("حجم تصویر پس از فشرده‌سازی هنوز زیاد است.")
     return bytes
 }
 
