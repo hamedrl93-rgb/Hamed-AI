@@ -25,6 +25,39 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     if (url.pathname === "/") return json({ service: "Hamed AI Cloudflare Gateway", status: "ok" });
+    if (url.pathname === "/drug/identify") {
+      if (request.method !== "POST") return json({ error: "فقط درخواست POST پذیرفته می‌شود." }, 405);
+      if (!env.AI) return json({ error: "اتصال Workers AI فعال نیست." }, 503);
+      let body;
+      try {
+        const raw = await request.text();
+        if (raw.length > 7200000) return json({ error: "حجم تصویر بیش از حد مجاز است؛ تصویر کوچک‌تری انتخاب کن." }, 413);
+        body = JSON.parse(raw);
+      } catch {
+        return json({ error: "درخواست تصویر معتبر نیست." }, 400);
+      }
+      if (typeof body.image !== "string" || !body.image.startsWith("data:image/") || !body.image.includes(";base64,")) {
+        return json({ error: "تصویر باید به‌صورت JPEG، PNG یا WebP ارسال شود." }, 400);
+      }
+      if (body.image.length > 7000000) return json({ error: "حجم تصویر بیش از حد مجاز است." }, 413);
+      const question = typeof body.question === "string" ? body.question.slice(0, 1800) : "Read the visible medicine package text. Do not guess a drug identity from pill color or shape. State uncertainty clearly. Reply in Persian.";
+      try {
+        const result = await env.AI.run("@cf/moondream/moondream3.1-9B-A2B", {
+          task: "query",
+          image: body.image,
+          question,
+          reasoning: false,
+          temperature: 0.1,
+          max_tokens: 700
+        });
+        const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
+        if (!answer) return json({ error: "مدل بینایی پاسخ قابل‌خواندن برنگرداند." }, 502);
+        return json({ response: answer, model: "@cf/moondream/moondream3.1-9B-A2B" });
+      } catch (error) {
+        return json({ error: "خطا در تحلیل تصویر دارو: " + (error?.message || "unknown") }, 502);
+      }
+    }
+
     if (url.pathname !== "/chat") return json({ error: "مسیر درخواست پیدا نشد." }, 404);
     if (request.method !== "POST") return json({ error: "فقط درخواست POST پذیرفته می‌شود." }, 405);
     if (!env.AI) return json({ error: "اتصال Workers AI در تنظیمات Worker فعال نشده است." }, 503);
