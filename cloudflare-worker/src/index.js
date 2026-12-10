@@ -47,7 +47,8 @@ export default {
             { role: "user", content: prompt }
           ],
           max_tokens: 5000,
-          temperature: 0.1
+          temperature: 0.1,
+          chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
         });
         const rawAnswer = typeof result?.response === "string" ? result.response.trim() : "";
         const start = rawAnswer.indexOf("[");
