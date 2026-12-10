@@ -40,7 +40,7 @@ export default {
         return json({ error: "فهرست متن‌های ارسالی معتبر نیست." }, 400);
       }
       try {
-        const prompt = "متن‌های زیر از برچسب رسمی دارو و پایگاه‌های اطلاعات دارویی استخراج شده‌اند. همه متن‌ها را دقیق، روان و کامل به فارسی معیار ترجمه کن. خروجی فقط یک آرایه JSON معتبر از رشته‌ها باشد و ترتیب و تعداد دقیقاً حفظ شود. نام‌های تجاری، نام ژنریک، نام ماده مؤثره، واحدها، اعداد، درصدها، علائم اختصاری و شناسه‌ها را حذف یا تغییر نده؛ در صورت نیاز معادل فارسی را کنار نام اصلی بیاور. هیچ خلاصه‌سازی، تفسیر پزشکی یا توصیه درمانی اضافه نکن. متن‌های خالی را خالی برگردان.\n\n" + JSON.stringify(body.texts);
+        const prompt = "متن‌های زیر از برچسب رسمی دارو و پایگاه‌های اطلاعات دارویی استخراج شده‌اند. همه متن‌ها را دقیق، روان و کامل به فارسی معیار ترجمه کن. خروجی فقط یک شیء JSON معتبر با کلید translations و مقدار آرایه‌ای از رشته‌ها باشد؛ ترتیب و تعداد دقیقاً حفظ شود. نام‌های تجاری، نام ژنریک، نام ماده مؤثره، واحدها، اعداد، درصدها، علائم اختصاری و شناسه‌ها را حذف یا تغییر نده؛ در صورت نیاز معادل فارسی را کنار نام اصلی بیاور. هیچ خلاصه‌سازی، تفسیر پزشکی یا توصیه درمانی اضافه نکن. متن‌های خالی را خالی برگردان.\n\n" + JSON.stringify(body.texts);
         const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
           messages: [
             { role: "system", content: "تو مترجم تخصصی متون دارویی هستی. فقط فارسی بنویس و ساختار JSON خواسته‌شده را دقیق رعایت کن." },
@@ -48,13 +48,14 @@ export default {
           ],
           max_tokens: 5000,
           temperature: 0.1,
-          chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
+          chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
+          response_format: { type: "json_object" }
         });
         const rawAnswer = typeof result?.response === "string" ? result.response.trim() : "";
-        const start = rawAnswer.indexOf("[");
-        const end = rawAnswer.lastIndexOf("]");
-        if (start < 0 || end <= start) throw new Error("پاسخ ترجمه JSON معتبر نیست.");
-        const translations = JSON.parse(rawAnswer.slice(start, end + 1));
+        if (!rawAnswer) throw new Error("مدل پاسخ متنی برنگرداند.");
+        const cleaned = rawAnswer.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
+        const parsed = JSON.parse(cleaned);
+        const translations = Array.isArray(parsed) ? parsed : parsed?.translations;
         if (!Array.isArray(translations) || translations.length !== body.texts.length || translations.some(x => typeof x !== "string")) {
           throw new Error("ساختار ترجمه با متن‌های ورودی مطابقت ندارد.");
         }
