@@ -51,6 +51,15 @@ export default {
           chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
           response_format: { type: "json_object" }
         });
+
+        console.log("Drug translation result:", JSON.stringify({
+  keys: Object.keys(result || {}),
+  responseType: typeof result?.response,
+  responsePreview: typeof result?.response === "string"
+    ? result.response.slice(0, 500)
+    : null
+}));
+        
         const rawAnswer = typeof result?.response === "string" ? result.response.trim() : "";
         if (!rawAnswer) throw new Error("مدل پاسخ متنی برنگرداند.");
         const cleaned = rawAnswer.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
