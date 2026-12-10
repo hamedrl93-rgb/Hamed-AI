@@ -28,6 +28,7 @@ export default {
     if (url.pathname === "/drug/translate") {
       if (request.method !== "POST") return json({ error: "فقط درخواست POST پذیرفته می‌شود." }, 405);
       if (!env.AI) return json({ error: "اتصال Workers AI فعال نیست." }, 503);
+
       let body;
       try {
         const raw = await request.text();
@@ -36,53 +37,142 @@ export default {
       } catch {
         return json({ error: "درخواست ترجمه معتبر نیست." }, 400);
       }
-      if (!Array.isArray(body.texts) || body.texts.length > 49 || body.texts.some(x => typeof x !== "string" || x.length > 12000)) {
+
+      if (
+        !Array.isArray(body.texts) ||
+        body.texts.length > 49 ||
+        body.texts.some(x => typeof x !== "string" || x.length > 12000)
+      ) {
         return json({ error: "فهرست متن‌های ارسالی معتبر نیست." }, 400);
       }
+
       try {
-        const prompt = "متن‌های زیر از برچسب رسمی دارو و پایگاه‌های اطلاعات دارویی استخراج شده‌اند. همه متن‌ها را دقیق، روان و کامل به فارسی معیار ترجمه کن. خروجی فقط یک شیء JSON معتبر با کلید translations و مقدار آرایه‌ای از رشته‌ها باشد؛ ترتیب و تعداد دقیقاً حفظ شود. نام‌های تجاری، نام ژنریک، نام ماده مؤثره، واحدها، اعداد، درصدها، علائم اختصاری و شناسه‌ها را حذف یا تغییر نده؛ در صورت نیاز معادل فارسی را کنار نام اصلی بیاور. هیچ خلاصه‌سازی، تفسیر پزشکی یا توصیه درمانی اضافه نکن. متن‌های خالی را خالی برگردان.\n\n" + JSON.stringify(body.texts);
-        const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
-          messages: [
-            { role: "system", content: "تو مترجم تخصصی متون دارویی هستی. فقط فارسی بنویس و ساختار JSON خواسته‌شده را دقیق رعایت کن." },
-            { role: "user", content: prompt }
-          ],
-          max_tokens: 5000,
-          temperature: 0.1,
-          chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
-          response_format: { type: "json_object" }
-        });
+        const allTranslations = new Array(body.texts.length).fill("");
+        const batchSize = 5;
 
-       console.log("Drug translation result:", JSON.stringify({
-  keys: Object.keys(result || {}),
-  choicesType: typeof result?.choices,
-  choicesPreview: JSON.stringify(result?.choices ?? null)?.slice(0, 1500)
-}));
-        
-        const rawAnswer =
-  typeof result?.response === "string" ? result.response.trim() :
-  typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() :
-  "";
-        if (!rawAnswer) throw new Error("مدل پاسخ متنی برنگرداند.");
-        const cleaned = rawAnswer.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
-        const parsed = JSON.parse(cleaned);
-        const translations = Array.isArray(parsed) ? parsed : parsed?.translations;
+        for (let start = 0; start < body.texts.length; start += batchSize) {
+          const batch = body.texts.slice(start, start + batchSize);
 
-        console.log("Drug translation validation:", JSON.stringify({
-  inputCount: body.texts.length,
-  outputCount: Array.isArray(translations) ? translations.length : null,
-  nonEmptyCount: Array.isArray(translations) ? translations.filter(x => typeof x === "string" && x.trim()).length : null,
-  outputPreview: Array.isArray(translations) ? translations.slice(0, 10) : null
-}));
-        
-        if (!Array.isArray(translations) || translations.length !== body.texts.length || translations.some(x => typeof x !== "string")) {
-          throw new Error("ساختار ترجمه با متن‌های ورودی مطابقت ندارد.");
+          if (batch.every(text => !text.trim())) continue;
+
+          let batchTranslations = null;
+          let lastError = null;
+
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+              const prompt =
+                "متن‌های زیر از منابع اطلاعات دارویی استخراج شده‌اند. " +
+                "همه متن‌های غیرخالی را دقیق و کامل به فارسی معیار ترجمه کن. " +
+                "خروجی فقط یک شیء JSON معتبر با کلید translations باشد. " +
+                "تعداد و ترتیب آرایه باید دقیقاً با ورودی برابر باشد. " +
+                "برای هیچ متن غیرخالی رشته خالی برنگردان. " +
+                "نام دارو، نام تجاری، ماده مؤثره، اعداد، واحدها و شناسه‌ها را حفظ کن. " +
+                "متن خالی را خالی برگردان. هیچ توضیح اضافه‌ای ننویس.\\n\\n" +
+                JSON.stringify(batch);
+
+              const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+                messages: [
+                  {
+                    role: "system",
+                    content: "تو مترجم تخصصی متون دارویی هستی. فقط ترجمه دقیق و ساختار JSON معتبر ارائه کن."
+                  },
+                  { role: "user", content: prompt }
+                ],
+                max_tokens: 2500,
+                temperature: 0.1,
+                chat_template_kwargs: {
+                  enable_thinking: false,
+                  clear_thinking: true
+                },
+                response_format: { type: "json_object" }
+              });
+
+              const rawAnswer =
+                typeof result?.response === "string" ? result.response.trim() :
+                typeof result?.choices?.[0]?.message?.content === "string"
+                  ? result.choices[0].message.content.trim()
+                  : "";
+
+              if (!rawAnswer) {
+                throw new Error("مدل پاسخ متنی برنگرداند.");
+              }
+
+              const cleaned = rawAnswer
+                .replace(/^\x60\x60\x60(?:json)?\s*/i, "")
+                .replace(/\s*\x60\x60\x60$/, "")
+                .trim();
+
+              const parsed = JSON.parse(cleaned);
+              const translations = Array.isArray(parsed)
+                ? parsed
+                : parsed?.translations;
+
+              if (
+                !Array.isArray(translations) ||
+                translations.length !== batch.length ||
+                translations.some(x => typeof x !== "string")
+              ) {
+                throw new Error("تعداد یا ساختار ترجمه‌های بسته صحیح نیست.");
+              }
+
+              const hasMissingTranslation = batch.some(
+                (original, index) =>
+                  original.trim() !== "" && translations[index].trim() === ""
+              );
+
+              if (hasMissingTranslation) {
+                throw new Error("مدل برای بعضی متن‌ها ترجمه خالی برگرداند.");
+              }
+
+              batchTranslations = translations;
+              lastError = null;
+              break;
+            } catch (error) {
+              lastError = error;
+              console.log("Drug translation batch retry:", JSON.stringify({
+                batchStart: start,
+                batchSize: batch.length,
+                attempt,
+                error: error?.message || "unknown"
+              }));
+            }
+          }
+
+          if (!batchTranslations) {
+            throw new Error(
+              "ترجمه بسته شماره " +
+              (Math.floor(start / batchSize) + 1) +
+              " ناموفق بود: " +
+              (lastError?.message || "unknown")
+            );
+          }
+
+          for (let i = 0; i < batchTranslations.length; i++) {
+            allTranslations[start + i] = batchTranslations[i];
+          }
+
+          console.log("Drug translation batch success:", JSON.stringify({
+            batchStart: start,
+            inputCount: batch.length,
+            outputCount: batchTranslations.length
+          }));
         }
-        return json({ translations });
+
+        console.log("Drug translation completed:", JSON.stringify({
+          inputCount: body.texts.length,
+          outputCount: allTranslations.length,
+          nonEmptyCount: allTranslations.filter(x => x.trim()).length
+        }));
+
+        return json({ translations: allTranslations });
       } catch (error) {
-        return json({ error: "ترجمه فارسی اطلاعات دارو انجام نشد: " + (error?.message || "unknown") }, 502);
+        console.log("Drug translation failed:", error?.stack || error?.message);
+        return json({
+          error: "ترجمه فارسی اطلاعات دارو انجام نشد: " +
+            (error?.message || "unknown")
+        }, 502);
       }
     }
-
     if (url.pathname === "/drug/identify") {
       if (request.method !== "POST") return json({ error: "فقط درخواست POST پذیرفته می‌شود." }, 405);
       if (!env.AI) return json({ error: "اتصال Workers AI فعال نیست." }, 503);
