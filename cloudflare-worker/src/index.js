@@ -58,7 +58,10 @@ export default {
   choicesPreview: JSON.stringify(result?.choices ?? null)?.slice(0, 1500)
 }));
         
-        const rawAnswer = typeof result?.response === "string" ? result.response.trim() : "";
+        const rawAnswer =
+  typeof result?.response === "string" ? result.response.trim() :
+  typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() :
+  "";
         if (!rawAnswer) throw new Error("مدل پاسخ متنی برنگرداند.");
         const cleaned = rawAnswer.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
         const parsed = JSON.parse(cleaned);
