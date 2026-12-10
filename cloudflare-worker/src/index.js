@@ -149,5 +149,6 @@ export default {
     } catch (error) {
       return json({ error: "خطا در اجرای مدل هوش مصنوعی: " + (error?.message || "unknown") }, 502);
     }
+    // Cloudflare Git deployment trigger
   }
 };
