@@ -66,6 +66,14 @@ export default {
         const cleaned = rawAnswer.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
         const parsed = JSON.parse(cleaned);
         const translations = Array.isArray(parsed) ? parsed : parsed?.translations;
+
+        console.log("Drug translation validation:", JSON.stringify({
+  inputCount: body.texts.length,
+  outputCount: Array.isArray(translations) ? translations.length : null,
+  nonEmptyCount: Array.isArray(translations) ? translations.filter(x => typeof x === "string" && x.trim()).length : null,
+  outputPreview: Array.isArray(translations) ? translations.slice(0, 10) : null
+}));
+        
         if (!Array.isArray(translations) || translations.length !== body.texts.length || translations.some(x => typeof x !== "string")) {
           throw new Error("ساختار ترجمه با متن‌های ورودی مطابقت ندارد.");
         }
