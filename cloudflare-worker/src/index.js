@@ -198,8 +198,18 @@ export default {
           temperature: 0.1,
           max_tokens: 700
         });
+        console.log("Drug identify model result:", JSON.stringify({
+          keys: result && typeof result === "object" ? Object.keys(result) : [],
+          answerType: typeof result?.answer,
+          answerPreview: typeof result?.answer === "string" ? result.answer.slice(0, 500) : null,
+          finishReason: result?.finish_reason ?? null,
+          metrics: result?.metrics ?? null
+        }));
         const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
-        if (!answer) return json({ error: "مدل بینایی پاسخ قابل‌خواندن برنگرداند." }, 502);
+        if (!answer) {
+          console.log("Drug identify empty answer:", JSON.stringify({ resultType: typeof result }));
+          return json({ error: "مدل بینایی پاسخ قابل‌خواندن برنگرداند." }, 502);
+        }
         const translated = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
           messages: [
             { role: "system", content: "تو مترجم تخصصی متون دارویی هستی. پاسخ را دقیق و روان به فارسی معیار ترجمه کن. نام لاتین دارو، ماده مؤثره، شرکت، اعداد، واحدها و تاریخ‌ها را حفظ کن و در صورت امکان معادل فارسی را کنار نام اصلی بیاور. چیزی به اطلاعات تصویر اضافه یا از خودت حدس نزن." },
@@ -211,6 +221,7 @@ export default {
         const persianAnswer = typeof translated?.response === "string" && translated.response.trim() ? translated.response.trim() : answer;
         return json({ response: persianAnswer, model: "@cf/moondream/moondream3.1-9B-A2B + Persian translation" });
       } catch (error) {
+        console.log("Drug identify failed:", error?.stack || error?.message || String(error));
         return json({ error: "خطا در تحلیل تصویر دارو: " + (error?.message || "unknown") }, 502);
       }
     }
