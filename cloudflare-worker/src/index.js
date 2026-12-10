@@ -52,12 +52,10 @@ export default {
           response_format: { type: "json_object" }
         });
 
-        console.log("Drug translation result:", JSON.stringify({
+       console.log("Drug translation result:", JSON.stringify({
   keys: Object.keys(result || {}),
-  responseType: typeof result?.response,
-  responsePreview: typeof result?.response === "string"
-    ? result.response.slice(0, 500)
-    : null
+  choicesType: typeof result?.choices,
+  choicesPreview: JSON.stringify(result?.choices ?? null)?.slice(0, 1500)
 }));
         
         const rawAnswer = typeof result?.response === "string" ? result.response.trim() : "";
