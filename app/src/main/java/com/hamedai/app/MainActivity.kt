@@ -1381,26 +1381,51 @@ private fun RemindersPage() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("یادآوری‌ها", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-        Text("تاریخ شمسی و ساعت ۲۴ ساعته را وارد کن؛ اعلان در زمان تعیین‌شده نمایش داده می‌شود.",
-            style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                Surface(shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = .16f)) {
+                    Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                        Text("◷", fontSize = 32.sp, color = Color.White)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("یادآوری‌ها", fontSize = 25.sp, color = Color.White)
+                    Text("برنامه‌ریزی کارهای مهم و دریافت اعلان به‌موقع",
+                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .82f))
+                }
+            }
+        }
+        Text("ساخت یا ویرایش یادآوری", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         OutlinedTextField(
             value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("عنوان یادآوری") }, singleLine = true
+            label = { Text("عنوان یادآوری") }, singleLine = true,
+            leadingIcon = { Text("✎", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp) },
+            shape = RoundedCornerShape(18.dp)
         )
-        Text("تاریخ شمسی را از فهرست‌ها انتخاب کن", style = MaterialTheme.typography.titleSmall)
+        Text("▦  تاریخ شمسی", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.weight(1.2f)) { ReminderDropdown("سال", selectedYear, (1405..1415).map { persianReminderDigits(it.toString()) }) { selectedYear = it } }
             Box(Modifier.weight(1f)) { ReminderDropdown("ماه", selectedMonth, (1..12).map { persianReminderDigits("%02d".format(it)) }) { selectedMonth = it } }
             Box(Modifier.weight(1f)) { ReminderDropdown("روز", selectedDay, (1..31).map { persianReminderDigits("%02d".format(it)) }) { selectedDay = it } }
         }
-        Text("ساعت و دقیقه", style = MaterialTheme.typography.titleSmall)
+        Text("◷  ساعت و دقیقه", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.weight(1f)) { ReminderDropdown("ساعت", selectedHour, (0..23).map { persianReminderDigits("%02d".format(it)) }) { selectedHour = it } }
             Box(Modifier.weight(1f)) { ReminderDropdown("دقیقه", selectedMinute, (0..59).map { persianReminderDigits("%02d".format(it)) }) { selectedMinute = it } }
         }
-        Text("زمان انتخاب‌شده: ${selectedYear}/${selectedMonth}/${selectedDay} - ${selectedHour}:${selectedMinute}", color = Color(0xFF0B9FB7))
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer) {
+            Text("◷  زمان انتخاب‌شده: ${selectedYear}/${selectedMonth}/${selectedDay} - ${selectedHour}:${selectedMinute}",
+                Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = {
@@ -1426,7 +1451,7 @@ private fun RemindersPage() {
                     }
                 },
                 modifier = Modifier.weight(1f)
-            ) { Text(if (editingId == null) "ثبت یادآوری" else "ذخیره ویرایش") }
+            ) { Text(if (editingId == null) "＋  ثبت یادآوری" else "✓  ذخیره ویرایش") }
             if (editingId != null) {
                 OutlinedButton(onClick = { editingId = null; title = ""; dateTime = "" }) { Text("انصراف") }
             }
@@ -1436,7 +1461,7 @@ private fun RemindersPage() {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                     notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 } else message = "در این نسخه اندروید مجوز جداگانه اعلان لازم نیست."
-            }, modifier = Modifier.weight(1f)) { Text("اجازه اعلان") }
+            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp)) { Text("🔔  اجازه اعلان") }
             OutlinedButton(onClick = {
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     val intent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
@@ -1447,13 +1472,16 @@ private fun RemindersPage() {
                             Uri.parse("package:" + context.packageName)))
                     }
                 } else message = "در این نسخه اندروید مجوز ویژه آلارم لازم نیست."
-            }, modifier = Modifier.weight(1f)) { Text("تنظیم آلارم دقیق") }
+            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp)) { Text("⏱  تنظیم آلارم دقیق") }
         }
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("یادآوری‌های ثبت‌شده", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { showDone = !showDone }) { Text(if (showDone) "نمایش همه" else "نمایش انجام‌شده‌ها") }
+            Text("فهرست یادآوری‌ها", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary)
+            TextButton(onClick = { showDone = !showDone }) {
+                Text(if (showDone) "نمایش همه" else "✓ انجام‌شده‌ها")
+            }
         }
         val visible = (if (showDone) reminders.filter { it.completed } else reminders).sortedBy { it.triggerAtMillis }
         if (visible.isEmpty()) {
@@ -1461,8 +1489,10 @@ private fun RemindersPage() {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                 itemsIndexed(visible, key = { _, item -> item.id }) { _, reminder ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = reminder.completed, onCheckedChange = { checked ->
                                     val index = reminders.indexOfFirst { it.id == reminder.id }
@@ -1474,8 +1504,9 @@ private fun RemindersPage() {
                                 })
                                 Column(Modifier.weight(1f)) {
                                     Text(reminder.title, style = MaterialTheme.typography.titleMedium,
-                                        color = if (reminder.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                                    Text(reminder.dateTime, style = MaterialTheme.typography.bodySmall)
+                                        color = if (reminder.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                                    Text("◷  ${reminder.dateTime}", style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
@@ -1490,13 +1521,13 @@ private fun RemindersPage() {
                                         selectedMinute = persianReminderDigits(parts[4].padStart(2, '0'))
                                     }
                                     showDone = false
-                                }) { Text("ویرایش") }
+                                }) { Text("✎  ویرایش") }
                                 TextButton(onClick = {
                                     ReminderAlarm.cancel(context, reminder.id)
                                     reminders.removeAll { it.id == reminder.id }
                                     saveReminders(context, reminders)
                                     message = "یادآوری حذف شد."
-                                }) { Text("حذف") }
+                                }) { Text("⌫  حذف") }
                             }
                         }
                     }
