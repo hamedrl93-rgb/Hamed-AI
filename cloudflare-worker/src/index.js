@@ -260,10 +260,24 @@ export default {
       const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
         messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
         max_tokens: 2048,
-        temperature: 0.4
+        temperature: 0.4,
+        chat_template_kwargs: {
+          enable_thinking: false,
+          clear_thinking: true
+        }
       });
-      const answer = typeof result?.response === "string" ? result.response : "";
-      if (!answer.trim()) return json({ error: "مدل پاسخ متنی برنگرداند." }, 502);
+      const answer =
+        typeof result?.response === "string" ? result.response.trim() :
+        typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() :
+        typeof result?.output_text === "string" ? result.output_text.trim() :
+        "";
+      if (!answer) {
+        console.log("Chat model returned no text:", JSON.stringify({
+          resultType: typeof result,
+          resultKeys: result && typeof result === "object" ? Object.keys(result) : []
+        }));
+        return json({ error: "مدل پاسخ متنی برنگرداند." }, 502);
+      }
       return json({ response: answer });
     } catch (error) {
       return json({ error: "خطا در اجرای مدل هوش مصنوعی: " + (error?.message || "unknown") }, 502);
