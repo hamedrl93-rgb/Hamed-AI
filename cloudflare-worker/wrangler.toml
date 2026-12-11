@@ -3,4 +3,11 @@ main = "src/index.js"
 compatibility_date = "2026-12-06"
 
 [ai]
+
 binding = "AI"
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
