@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -2032,7 +2033,8 @@ private fun TelegramPage() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        PageBanner("دستیار تلگرام", "مدیریت و هوشمندسازی گفتگوهای تلگرام")
+        Text("دستیار تلگرام", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF07366F))
+        Text("مدیریت و هوشمندسازی گفتگوهای تلگرام", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF65809C))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
