@@ -40,6 +40,8 @@ import androidx.compose.ui.text.TextRange
 import org.json.JSONArray
 import org.json.JSONObject
 
+private data class TelegramMessage(val dialogId: Long, val messageId: Long, val senderId: Long?, val text: String, val date: String)
+
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
 private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "")
@@ -47,7 +49,7 @@ private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStat
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
-    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), INSTAGRAM("استودیوی اینستاگرام"), DRUGS("دارویاب هوشمند")
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), INSTAGRAM("استودیوی اینستاگرام"), DRUGS("دارویاب هوشمند"), TELEGRAM("دستیار تلگرام")
 }
 
 class MainActivity : ComponentActivity() {
@@ -154,6 +156,7 @@ private fun HamedAiApp() {
                 AppPage.NEWS -> NewsRoomPage()
                 AppPage.INSTAGRAM -> InstagramStudioPage()
                 AppPage.DRUGS -> DrugFinderPage()
+                AppPage.TELEGRAM -> TelegramPage()
             }
         }
     }
@@ -251,7 +254,8 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM),
             Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),
             Triple("استودیوی اینستاگرام", "◎", AppPage.INSTAGRAM),
-            Triple("دارویاب هوشمند", "💊", AppPage.DRUGS)
+            Triple("دارویاب هوشمند", "💊", AppPage.DRUGS),
+            Triple("دستیار تلگرام", "✉", AppPage.TELEGRAM)
         )
         shortcuts.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1899,3 +1903,276 @@ private fun calculateSubnet(ip: String, prefixText: String): String {
         "Network: ${fmt(network)}\nSubnet Mask: ${fmt(mask)}\nBroadcast: ${fmt(broadcast)}\nPrefix: /$prefix\n$hosts"
     } catch (_: Exception) { "IP یا Prefix معتبر نیست." }
 }
+
+
+private fun secureTelegramPrefs(context: Context): android.content.SharedPreferences {
+    val masterKey = MasterKey.Builder(context)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+        .build()
+    return EncryptedSharedPreferences.create(
+        context,
+        "telegram_secure",
+        masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+}
+
+private fun telegramGet(context: Context, path: String): String {
+    val prefs = secureTelegramPrefs(context)
+    val baseUrl = (prefs.getString("server_url", "http://100.93.28.21:8765") ?: "")
+        .trim().trimEnd('/')
+    val token = (prefs.getString("api_token", "") ?: "").trim()
+
+    if (baseUrl.isBlank()) throw IllegalStateException("نشانی سرور را وارد کن.")
+    if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
+        throw IllegalStateException("نشانی سرور باید با http:// یا https:// شروع شود.")
+    }
+    if (token.isBlank()) throw IllegalStateException("رمز API را وارد و ذخیره کن.")
+
+    val connection = URL("$baseUrl$path").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("Authorization", "Bearer $token")
+        connection.setRequestProperty("Accept", "application/json")
+
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+
+        if (code !in 200..299) {
+            val detail = try {
+                JSONObject(response).optString("detail", response)
+            } catch (_: Exception) {
+                response
+            }
+            throw IllegalStateException(
+                when (code) {
+                    401 -> "رمز API معتبر نیست. مقدار ذخیره‌شده را بررسی کن."
+                    403 -> "دسترسی به این گفتگو مجاز نیست."
+                    else -> "خطای سرور ($code): $detail"
+                }
+            )
+        }
+        return response
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun fetchTelegramMessages(context: Context): List<TelegramMessage> {
+    telegramGet(context, "/auth-check")
+    val response = JSONObject(telegramGet(context, "/messages?limit=100"))
+    val array = response.optJSONArray("messages") ?: JSONArray()
+
+    return (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        val text = item.optString("message_text", "").trim()
+        if (text.isBlank()) return@mapNotNull null
+
+        TelegramMessage(
+            dialogId = item.optLong("dialog_id"),
+            messageId = item.optLong("message_id"),
+            senderId = if (item.isNull("sender_id")) null else item.optLong("sender_id"),
+            text = text,
+            date = item.optString("message_date", "")
+        )
+    }
+}
+
+@Composable
+private fun TelegramPage() {
+    val context = LocalContext.current
+    val prefs = remember { secureTelegramPrefs(context) }
+    var serverUrl by remember {
+        mutableStateOf(prefs.getString("server_url", "http://100.93.28.21:8765")
+            ?: "http://100.93.28.21:8765")
+    }
+    var apiToken by remember { mutableStateOf(prefs.getString("api_token", "") ?: "") }
+    var messages by remember { mutableStateOf<List<TelegramMessage>>(emptyList()) }
+    var status by remember { mutableStateOf("برای شروع، نشانی سرور و رمز API را بررسی کن.") }
+    var loading by remember { mutableStateOf(false) }
+    var connected by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun saveTelegramSettings() {
+        prefs.edit()
+            .putString("server_url", serverUrl.trim().trimEnd('/'))
+            .putString("api_token", apiToken.trim())
+            .apply()
+    }
+
+    fun loadMessages() {
+        saveTelegramSettings()
+        scope.launch {
+            loading = true
+            status = "در حال اتصال به سرور و دریافت پیام‌ها..."
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    fetchTelegramMessages(context)
+                }
+                messages = result
+                connected = true
+                status = "اتصال موفق است؛ " + result.size + " پیام دریافت شد."
+            } catch (e: Exception) {
+                connected = false
+                status = "ارتباط برقرار نشد: " + (e.message ?: "خطای ناشناخته")
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color(0xFFF2F8FF))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        PageBanner("دستیار تلگرام", "مدیریت و هوشمندسازی گفتگوهای تلگرام")
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "اتصال به کامپیوتر",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFF07366F)
+                )
+                Text(
+                    "کامپیوتر باید روشن باشد، Tailscale متصل باشد و سرویس Hamed Telegram API در ویندوز اجرا شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF65809C)
+                )
+                OutlinedTextField(
+                    value = serverUrl,
+                    onValueChange = { serverUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نشانی سرور") },
+                    placeholder = { Text("http://100.93.28.21:8765") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp)
+                )
+                OutlinedTextField(
+                    value = apiToken,
+                    onValueChange = { apiToken = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز API") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                Button(
+                    onClick = {
+                        saveTelegramSettings()
+                        status = "تنظیمات به‌صورت رمزگذاری‌شده ذخیره شد."
+                    },
+                    enabled = serverUrl.isNotBlank() && apiToken.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("ذخیره امن تنظیمات")
+                }
+                Button(
+                    onClick = { loadMessages() },
+                    enabled = !loading && serverUrl.isNotBlank() && apiToken.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (loading) "در حال دریافت..." else "بررسی اتصال و دریافت پیام‌ها")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (connected) Color(0xFFE2F5E9) else Color(0xFFFFF3DF)
+                    ) {
+                        Text(
+                            if (connected) "متصل" else "وضعیت اتصال",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            color = if (connected) Color(0xFF187443) else Color(0xFF8A5A12),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "پیام‌های گفتگوهای مجاز",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+                color = Color(0xFF07366F)
+            )
+            TextButton(onClick = { loadMessages() }, enabled = !loading && apiToken.isNotBlank()) {
+                Text("تازه‌سازی")
+            }
+        }
+
+        if (messages.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Text(
+                    "هنوز پیامی برای نمایش دریافت نشده است. ابتدا اتصال را بررسی کن.",
+                    modifier = Modifier.padding(16.dp),
+                    color = Color(0xFF65809C)
+                )
+            }
+        } else {
+            messages.forEach { item ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(2.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "گفتگو: " + item.dialogId + "  •  فرستنده: " +
+                                (item.senderId?.toString() ?: "نامشخص"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF087CA8)
+                        )
+                        Text(item.text, color = Color(0xFF173B61))
+                        Text(
+                            item.date,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF8297AA)
+                        )
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F5FF))
+        ) {
+            Text(
+                "حالت فعلی فقط دریافت و نمایش پیام‌هاست. این صفحه هیچ پیامی ارسال نمی‌کند و پاسخ‌گویی خودکار فعال نیست.",
+                modifier = Modifier.padding(14.dp),
+                color = Color(0xFF24517D),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
