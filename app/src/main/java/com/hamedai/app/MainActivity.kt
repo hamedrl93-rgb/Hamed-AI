@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -45,7 +48,7 @@ private data class TelegramMessage(val dialogId: Long, val messageId: Long, val 
 
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
-private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "")
+private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "", val imageUrl: String = "")
 private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStatus: List<String>)
 
 private enum class AppPage(val title: String) {
@@ -385,6 +388,14 @@ private fun NewsRoomPage() {
                         Text(article.source, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
+                    if (article.imageUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = article.imageUrl,
+                            contentDescription = "تصویر خبر از ${article.source}",
+                            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                     Text(article.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -416,6 +427,14 @@ private fun NewsRoomPage() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(articleForRewrite.title, style = MaterialTheme.typography.titleSmall)
+                    if (articleForRewrite.imageUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = articleForRewrite.imageUrl,
+                            contentDescription = "تصویر خبر اصلی",
+                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                     if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
                     else {
                         OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
@@ -659,6 +678,19 @@ private fun fetchArticleText(address: String): String {
     } finally { connection.disconnect() }
 }
 
+private fun extractNewsImage(html: String): String {
+    val patterns = listOf(
+        Regex("""(?is)<img[^>]+(?:src|data-src)=["']([^"']+)["']"""),
+        Regex("""(?is)<media:thumbnail[^>]+url=["']([^"']+)["']"""),
+        Regex("""(?is)<media:content[^>]+url=["']([^"']+)["']""")
+    )
+    for (pattern in patterns) {
+        val candidate = pattern.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        if (candidate.startsWith("https://") || candidate.startsWith("http://")) return candidate
+    }
+    return ""
+}
+
 private fun cleanNewsHtml(value: String): String {
     return value.replace(Regex("""(?is)<script.*?</script>|<style.*?</style>"""), " ")
         .replace(Regex("""(?i)<br\s*/?>|</p>|</div>|</li>"""), " ")
@@ -826,6 +858,7 @@ private fun fetchRssSources(
                 var link = ""
                 var published = ""
                 var summary = ""
+                var imageUrl = ""
                 while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     when (event) {
                         org.xmlpull.v1.XmlPullParser.START_TAG -> {
@@ -833,15 +866,36 @@ private fun fetchRssSources(
                             when (tag) {
                                 "item", "entry" -> {
                                     insideEntry = true
-                                    title = ""; link = ""; published = ""; summary = ""
+                                    title = ""; link = ""; published = ""; summary = ""; imageUrl = ""
                                 }
                                 "title" -> if (insideEntry) title = parser.nextText().trim()
                                 "link" -> if (insideEntry) {
                                     val href = parser.getAttributeValue(null, "href")
-                                    link = (href ?: parser.nextText()).trim()
+                                    val rel = parser.getAttributeValue(null, "rel") ?: ""
+                                    val type = parser.getAttributeValue(null, "type") ?: ""
+                                    if (rel.equals("enclosure", true) && type.startsWith("image", true)) {
+                                        if (imageUrl.isBlank()) imageUrl = href.orEmpty()
+                                    } else if (href != null) {
+                                        if (link.isBlank()) link = href.trim()
+                                    } else {
+                                        val textValue = parser.nextText().trim()
+                                        if (link.isBlank()) link = textValue
+                                    }
                                 }
-                                "description", "summary", "encoded" -> if (insideEntry && summary.isBlank()) {
-                                    summary = cleanNewsHtml(parser.nextText()).take(700)
+                                "enclosure", "thumbnail", "content" -> if (insideEntry && imageUrl.isBlank()) {
+                                    val candidate = parser.getAttributeValue(null, "url")
+                                        ?: parser.getAttributeValue(null, "href")
+                                    val type = parser.getAttributeValue(null, "type") ?: ""
+                                    val medium = parser.getAttributeValue(null, "medium") ?: ""
+                                    if (!candidate.isNullOrBlank() &&
+                                        (tag != "content" || medium.equals("image", true) || type.startsWith("image", true) || candidate.matches(Regex("""(?i).*\.(jpg|jpeg|png|webp|gif)(\?.*)?$""")))) {
+                                        imageUrl = candidate.trim()
+                                    }
+                                }
+                                "description", "summary", "encoded" -> if (insideEntry) {
+                                    val rawSummary = parser.nextText()
+                                    if (imageUrl.isBlank()) imageUrl = extractNewsImage(rawSummary)
+                                    if (summary.isBlank()) summary = cleanNewsHtml(rawSummary).take(700)
                                 }
                                 "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) {
                                     published = parser.nextText().trim()
@@ -862,7 +916,8 @@ private fun fetchRssSources(
                                                 source = sourceLabel,
                                                 published = published,
                                                 category = classifyNewsCategory(title),
-                                                summary = summary
+                                                summary = summary,
+                                                imageUrl = imageUrl
                                             )
                                         )
                                         count++
@@ -912,7 +967,7 @@ private fun loadCachedNews(context: Context, cacheKey: String = "articles"): Lis
     (0 until array.length()).mapNotNull { i ->
         val item = array.optJSONObject(i) ?: return@mapNotNull null
         NewsArticle(item.optString("title"), item.optString("link"), item.optString("source"),
-            item.optString("published"), item.optString("category"), item.optString("summary"))
+            item.optString("published"), item.optString("category"), item.optString("summary"), item.optString("imageUrl"))
     }
 } catch (_: Exception) { emptyList() }
 
@@ -920,7 +975,7 @@ private fun saveCachedNews(context: Context, articles: List<NewsArticle>, cacheK
     val array = JSONArray()
     articles.take(40).forEach { a ->
         array.put(JSONObject().put("title", a.title).put("link", a.link).put("source", a.source)
-            .put("published", a.published).put("category", a.category).put("summary", a.summary))
+            .put("published", a.published).put("category", a.category).put("summary", a.summary).put("imageUrl", a.imageUrl))
     }
     context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).edit().putString(cacheKey, array.toString()).apply()
 }
