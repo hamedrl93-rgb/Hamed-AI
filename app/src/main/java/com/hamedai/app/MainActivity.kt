@@ -739,19 +739,29 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                 parser.setInput(stream, "UTF-8")
                 var event = parser.eventType
                 var insideEntry = false
-                var title = ""; var link = ""; var source = ""; var published = ""
+                var title = ""; var link = ""; var source = ""; var published = ""; var imageUrl = ""
                 while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     when (event) {
                         org.xmlpull.v1.XmlPullParser.START_TAG -> {
                             val tag = parser.name.substringAfter(':').lowercase()
                             when (tag) {
-                                "item", "entry" -> { insideEntry = true; title = ""; link = ""; source = ""; published = "" }
+                                "item", "entry" -> { insideEntry = true; title = ""; link = ""; source = ""; published = ""; imageUrl = "" }
                                 "title" -> if (insideEntry) title = parser.nextText().trim()
                                 "link" -> if (insideEntry) {
                                     val href = parser.getAttributeValue(null, "href")
                                     link = (href ?: parser.nextText()).trim()
                                 }
                                 "source" -> if (insideEntry) source = parser.nextText().trim()
+                                "enclosure", "thumbnail", "content" -> if (insideEntry && imageUrl.isBlank()) {
+                                    val candidate = parser.getAttributeValue(null, "url") ?: parser.getAttributeValue(null, "href")
+                                    val type = parser.getAttributeValue(null, "type") ?: ""
+                                    val medium = parser.getAttributeValue(null, "medium") ?: ""
+                                    if (!candidate.isNullOrBlank() &&
+                                        (tag != "content" || medium.equals("image", true) || type.startsWith("image", true) || candidate.matches(Regex("""(?i).*\.(jpg|jpeg|png|webp|gif)(\?.*)?$""")))) {
+                                        imageUrl = candidate.trim()
+                                    }
+                                }
+                                "description" -> if (insideEntry && imageUrl.isBlank()) imageUrl = extractNewsImage(parser.nextText())
                                 "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) published = parser.nextText().trim()
                             }
                         }
@@ -767,7 +777,7 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                                         title.contains(Regex("اقتصاد|بازار|قیمت|سرمایه|صادرات")) -> "اقتصادی"
                                         else -> query.third
                                     }
-                                    results.add(NewsArticle(title, link, source.ifBlank { query.first }, published, category))
+                                    results.add(NewsArticle(title, link, source.ifBlank { query.first }, published, category, imageUrl = imageUrl))
                                     count++
                                 }
                                 insideEntry = false
