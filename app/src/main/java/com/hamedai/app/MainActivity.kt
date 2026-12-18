@@ -1117,7 +1117,7 @@ private fun JournalismPriorityTools(onNewsGenerated: (String, String, String) ->
 خروجی فقط JSON معتبر و بدون Markdown باشد:
 {"headline":"تیتر دقیق","alternatives":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"lead":"لید یک پاراگرافی","body":"متن خبر"}
 یادداشت‌های خبرنگار:
-\${rawNotes}"""
+${rawNotes}"""
                         val answer = withContext(Dispatchers.IO) {
                             requestCloudflarePrompt(context, prompt.take(11000))
                         }
@@ -1131,7 +1131,7 @@ private fun JournalismPriorityTools(onNewsGenerated: (String, String, String) ->
                         onNewsGenerated(h, l, b)
                         status = "پیش‌نویس ساخته شد و به فرم اصلی خبرنگاری منتقل شد؛ پیش از انتشار همه جزئیات را بررسی کن."
                     } catch (e: Exception) {
-                        status = "ساخت خبر ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+                        status = "ساخت خبر ناموفق بود: ${e.message ?: "خطای نامشخص"}"
                     } finally { newsLoading = false }
                 }
             }, enabled = rawNotes.isNotBlank() && !newsLoading, modifier = Modifier.fillMaxWidth()) {
@@ -1171,7 +1171,7 @@ private fun JournalismPriorityTools(onNewsGenerated: (String, String, String) ->
                             requestCloudflarePrompt(context, prompt.take(9000))
                         }.trim()
                     } catch (e: Exception) {
-                        topicResult = "دریافت پیشنهاد سوژه ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+                        topicResult = "دریافت پیشنهاد سوژه ناموفق بود: ${e.message ?: "خطای نامشخص"}"
                     } finally { topicLoading = false }
                 }
             }, enabled = topicFocus.isNotBlank() && !topicLoading, modifier = Modifier.fillMaxWidth()) {
