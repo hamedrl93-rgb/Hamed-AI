@@ -197,8 +197,7 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             occasions = summary.second
         } catch (_: Exception) {
             calendarDate = "تقویم فارسی در دسترس نیست؛ اتصال اینترنت را بررسی کن."
-            occasions = "برای دریافت مناسبت‌های روز، اتصال اینترنت لازم است."
-        }
+            occasions = "برای دریافت مناسبت‌های روز، اتصال اینترنت لازم است."        }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -397,8 +396,7 @@ private fun NewsRoomPage() {
                         )
                     }
                     Text(article.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)                    Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
                         Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
@@ -597,8 +595,7 @@ private fun sendPhotoCaptionToTelegram(photoUrl: String, caption: String, publis
     val digestInput = "$publishedUrl|$photoUrl|$caption"
     val digest = java.security.MessageDigest.getInstance("SHA-256")
         .digest(digestInput.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
-    val payload = JSONObject()
+        .joinToString("") { "%02x".format(it) }    val payload = JSONObject()
         .put("channel", "@abrishampress")
         .put("photoUrl", photoUrl)
         .put("caption", caption)
@@ -797,7 +794,6 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
         results.addAll(kh.first)
         statuses.add("خبر فارسی گیلان: ${kh.first.size} خبر")
     } catch (_: Exception) { statuses.add("خبر فارسی گیلان: خطای دریافت") }
-
     fun priority(article: NewsArticle): Int {
         val text = (article.title + " " + article.source).lowercase()
         var score = 0
@@ -997,8 +993,7 @@ private fun FeatureCard(title: String, subtitle: String, icon: String, onClick: 
         shape = RoundedCornerShape(22.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+    ) {        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -1045,6 +1040,153 @@ private fun FeaturePage(title: String, features: List<String>) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer
             )) { Text(feature, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
+        }
+    }
+}
+
+
+@Composable
+private fun JournalismPriorityTools(onNewsGenerated: (String, String, String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rawNotes by remember { mutableStateOf("") }
+    var topicFocus by remember { mutableStateOf("لاهیجان و شهرستان‌های گیلان") }
+    var topicResult by remember { mutableStateOf("") }
+    var topicLoading by remember { mutableStateOf(false) }
+    var newsLoading by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull().orEmpty().trim()
+            if (spoken.isNotBlank()) {
+                rawNotes = if (rawNotes.isBlank()) spoken else rawNotes.trimEnd() + "\n" + spoken
+                status = "متن گفتار به یادداشت‌های خام اضافه شد؛ پیش از تبدیل به خبر آن را بررسی کن."
+            } else status = "گفتاری تشخیص داده نشد."
+        } else {
+            status = "تبدیل گفتار انجام نشد یا لغو شد."
+        }
+    }
+
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(3.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("🎙 خبرنگار میدانی", style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary)
+            Text("یادداشت‌ها را تایپ کن یا با گفتار به متن تبدیل کن؛ سپس از آن پیش‌نویس خبر بساز.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = rawNotes, onValueChange = { rawNotes = it },
+                modifier = Modifier.fillMaxWidth(), minLines = 4,
+                label = { Text("یادداشت خام، نکات جلسه یا متن مصاحبه") },
+                placeholder = { Text("چه کسی؟ چه اتفاقی؟ کجا؟ چه زمانی؟ اعداد و نقل‌قول‌های دقیق...") }
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    try {
+                        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
+                            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "متن مصاحبه یا گزارش را بیان کن")
+                            putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        }
+                        speechLauncher.launch(intent)
+                    } catch (_: Exception) {
+                        status = "سرویس تشخیص گفتار روی این گوشی در دسترس نیست."
+                    }
+                }, modifier = Modifier.weight(1f)) { Text("🎤 تبدیل گفتار به متن") }
+                OutlinedButton(onClick = { rawNotes = ""; status = "" },
+                    modifier = Modifier.weight(1f)) { Text("پاک‌کردن یادداشت") }
+            }
+            Button(onClick = {
+                scope.launch {
+                    newsLoading = true
+                    status = "در حال تنظیم پیش‌نویس خبر از اطلاعات واردشده..."
+                    try {
+                        val prompt = """تو دبیر ارشد یک رسانه خبری فارسی‌زبان هستی. یادداشت‌های خام خبرنگار را به پیش‌نویس خبر تبدیل کن.
+فقط از اطلاعات موجود در یادداشت‌ها استفاده کن. هیچ نام، سمت، تاریخ، ساعت، مکان، عدد، نقل‌قول، علت، پیامد یا جزئیات دیگری را حدس نزن یا اضافه نکن.
+اگر اطلاعاتی ناقص یا مبهم است، آن را قطعی جلوه نده و در انتهای فیلد body یک بخش کوتاه با عنوان «موارد نیازمند تکمیل» بنویس و فقط موارد واقعاً نامشخص را فهرست کن.
+نقل‌قول‌ها را فقط در صورت وجود عین عبارت در یادداشت‌ها داخل گیومه بیاور. گفته‌های افراد را به خودشان نسبت بده.
+متن را با هرم وارونه، فارسی معیار و در ۲ تا ۴ پاراگراف تنظیم کن. اگر یادداشت‌ها برای خبر کامل کافی نیستند، متن را کوتاه نگه دار.
+خروجی فقط JSON معتبر و بدون Markdown باشد:
+{"headline":"تیتر دقیق","alternatives":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"lead":"لید یک پاراگرافی","body":"متن خبر"}
+یادداشت‌های خبرنگار:
+\${rawNotes}"""
+                        val answer = withContext(Dispatchers.IO) {
+                            requestCloudflarePrompt(context, prompt.take(11000))
+                        }
+                        val jsonText = Regex("\\{[\\s\\S]*\\}").find(answer)?.value
+                            ?: throw IllegalStateException("پاسخ مدل قالب JSON نداشت.")
+                        val json = JSONObject(jsonText)
+                        val h = json.optString("headline").trim()
+                        val l = json.optString("lead").trim()
+                        val b = json.optString("body").trim()
+                        if (h.isBlank() || b.isBlank()) throw IllegalStateException("تیتر یا متن خبر خالی است.")
+                        onNewsGenerated(h, l, b)
+                        status = "پیش‌نویس ساخته شد و به فرم اصلی خبرنگاری منتقل شد؛ پیش از انتشار همه جزئیات را بررسی کن."
+                    } catch (e: Exception) {
+                        status = "ساخت خبر ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+                    } finally { newsLoading = false }
+                }
+            }, enabled = rawNotes.isNotBlank() && !newsLoading, modifier = Modifier.fillMaxWidth()) {
+                Text(if (newsLoading) "در حال تنظیم خبر..." else "✦ تبدیل یادداشت خام به خبر")
+            }
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary)
+        }
+    }
+
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(3.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("💡 سوژه‌یاب خبری", style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary)
+            Text("برای منطقه یا حوزه موردنظر، ایده‌های قابل پیگیری و سؤال‌های تحقیقی پیشنهاد می‌دهد؛ این پیشنهادها خبر تأییدشده یا گزارش زنده نیستند.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(value = topicFocus, onValueChange = { topicFocus = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("منطقه یا حوزه موردنظر") },
+                placeholder = { Text("مثلاً لاهیجان، محیط زیست، مدیریت شهری، ورزش") }, minLines = 1)
+            Button(onClick = {
+                scope.launch {
+                    topicLoading = true
+                    topicResult = "در حال طراحی سوژه‌ها..."
+                    try {
+                        val prompt = """برای یک خبرنگار محلی، ۷ ایده سوژه روزنامه‌نگارانه و قابل پیگیری درباره این حوزه پیشنهاد بده: «$topicFocus».
+ایده‌ها را به شکل پیشنهاد پژوهش و پیگیری بنویس، نه خبر روز و نه ادعای وقوع یک رویداد. وانمود نکن که اطلاعات زنده یا منابع را بررسی کرده‌ای.
+برای هر ایده این موارد را بیاور:
+۱) عنوان کوتاه سوژه
+۲) زاویه خبری و چرایی اهمیت آن برای مردم
+۳) سه سؤال مشخص برای پیگیری
+۴) اشخاص یا نهادهایی که خبرنگار می‌تواند برای دریافت پاسخ به آن‌ها مراجعه کند، بدون ساختن نام افراد
+۵) اسناد یا داده‌هایی که باید مطالبه یا بررسی شوند.
+سوژه‌ها متنوع، مشخص، قابل اجرا و متناسب با روزنامه‌نگاری محلی باشند. از ادعاهای اثبات‌نشده، اتهام‌زنی و اطلاعات ساختگی پرهیز کن. اگر موضوعی نیازمند داده به‌روز است، صریحاً بگو باید بررسی شود."""
+                        topicResult = withContext(Dispatchers.IO) {
+                            requestCloudflarePrompt(context, prompt.take(9000))
+                        }.trim()
+                    } catch (e: Exception) {
+                        topicResult = "دریافت پیشنهاد سوژه ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+                    } finally { topicLoading = false }
+                }
+            }, enabled = topicFocus.isNotBlank() && !topicLoading, modifier = Modifier.fillMaxWidth()) {
+                Text(if (topicLoading) "در حال پیشنهاد سوژه..." else "✦ پیشنهاد سوژه‌های خبری")
+            }
+            if (topicResult.isNotBlank()) {
+                OutlinedTextField(value = topicResult, onValueChange = { topicResult = it },
+                    modifier = Modifier.fillMaxWidth(), minLines = 7, maxLines = 20,
+                    label = { Text("پیشنهادهای سوژه؛ قابل ویرایش") })
+                OutlinedButton(onClick = {
+                    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clip.setPrimaryClip(ClipData.newPlainText("سوژه‌های خبری", topicResult))
+                    status = "پیشنهادهای سوژه کپی شدند."
+                }, modifier = Modifier.fillMaxWidth()) { Text("کپی پیشنهادها") }
+            }
         }
     }
 }
@@ -1105,6 +1247,13 @@ private fun JournalismPage() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("ابزار خبرنگاری", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+        JournalismPriorityTools { generatedHeadline, generatedLead, generatedBody ->
+            headline = generatedHeadline
+            lead = generatedLead
+            bodyValue = TextFieldValue(generatedBody)
+            showPreview = false
+            alternativeHeadlines = emptyList()
+        }
         OutlinedTextField(headline, { headline = it }, Modifier.fillMaxWidth(),
             label = { Text("تیتر خبر") }, minLines = 2)
         OutlinedTextField(lead, { lead = it }, Modifier.fillMaxWidth(),
@@ -1197,8 +1346,7 @@ $body"""
                 value = publishedPostUrl,
                 onValueChange = { publishedPostUrl = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("لینک مطلب منتشرشده در سایت ابریشم پرس") },
-                placeholder = { Text("پس از انتشار در سایت، لینک اینجا قرار می‌گیرد.") },
+                label = { Text("لینک مطلب منتشرشده در سایت ابریشم پرس") },                placeholder = { Text("پس از انتشار در سایت، لینک اینجا قرار می‌گیرد.") },
                 singleLine = true
             )
             Text("پیش‌نمایش کپشن عکس تلگرام", style = MaterialTheme.typography.titleMedium)
@@ -1397,8 +1545,7 @@ private fun AiSettingsPage(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("نشانی Cloudflare Worker") },
             placeholder = { Text("https://your-worker.workers.dev") },
-            singleLine = true
-        )
+            singleLine = true        )
         Button(
             onClick = {
                 val value = workerUrl.trim().trimEnd('/')
@@ -1597,8 +1744,7 @@ private fun RemindersPage() {
     var title by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf("") }
     var selectedYear by remember { mutableStateOf("۱۴۰۵") }
-    var selectedMonth by remember { mutableStateOf("۰۹") }
-    var selectedDay by remember { mutableStateOf("۱۵") }
+    var selectedMonth by remember { mutableStateOf("۰۹") }    var selectedDay by remember { mutableStateOf("۱۵") }
     var selectedHour by remember { mutableStateOf("۱۰") }
     var selectedMinute by remember { mutableStateOf("۳۰") }
     var editingId by remember { mutableStateOf<Long?>(null) }
@@ -1797,8 +1943,7 @@ private fun normalizeDigits(value: String): String {
     }.joinToString("")
 }
 
-private fun parseJalaliDateTime(input: String): Long? {
-    return try {
+private fun parseJalaliDateTime(input: String): Long? {    return try {
         val normalized = normalizeDigits(input).trim()
         val parts = normalized.split(Regex("\\s*[-–—]\\s*"), limit = 2)
         if (parts.size != 2) return null
@@ -1997,8 +2142,7 @@ private fun ITToolsPage() {
         }
         HorizontalDivider()
         Text("محاسبه‌گر Subnet", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(ipAddress, { ipAddress = it }, Modifier.fillMaxWidth(), label = { Text("IPv4") }, singleLine = true)
-        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Prefix / CIDR (مثلاً 24)") }, singleLine = true)
+        OutlinedTextField(ipAddress, { ipAddress = it }, Modifier.fillMaxWidth(), label = { Text("IPv4") }, singleLine = true)        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Prefix / CIDR (مثلاً 24)") }, singleLine = true)
         OutlinedButton(onClick = { subnetResult = calculateSubnet(ipAddress.trim(), prefix.trim()) },
             modifier = Modifier.fillMaxWidth()) { Text("محاسبه Subnet") }
         if (subnetResult.isNotBlank()) Text(subnetResult, style = MaterialTheme.typography.bodyMedium)
@@ -2197,8 +2341,7 @@ private fun telegramGet(context: Context, path: String): String {
                     401 -> "رمز API معتبر نیست. مقدار ذخیره‌شده را بررسی کن."
                     403 -> "دسترسی به این گفتگو مجاز نیست."
                     else -> "خطای سرور ($code): $detail"
-                }
-            )
+                }            )
         }
         return response
     } finally {
@@ -2397,8 +2540,7 @@ private fun TelegramPage() {
                         )
                         Text(item.text, color = Color(0xFF173B61))
                         Text(
-                            item.date,
-                            style = MaterialTheme.typography.labelSmall,
+                            item.date,                            style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF8297AA)
                         )
                     }
@@ -2420,4 +2562,3 @@ private fun TelegramPage() {
         }
     }
 }
-
