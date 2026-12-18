@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -45,7 +48,7 @@ private data class TelegramMessage(val dialogId: Long, val messageId: Long, val 
 
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
-private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "")
+private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "", val imageUrl: String = "")
 private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStatus: List<String>)
 
 private enum class AppPage(val title: String) {
@@ -289,9 +292,15 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
 private fun NewsRoomPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var articles by remember { mutableStateOf(loadCachedNews(context)) }
+    var selectedSource by remember { mutableStateOf("گیلان") }
+    val cacheKey = when (selectedSource) {
+        "ایران" -> "articles_iran"
+        "بین‌الملل" -> "articles_world"
+        else -> "articles"
+    }
+    var articles by remember(selectedSource) { mutableStateOf(loadCachedNews(context, cacheKey)) }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("برای دریافت خبرهای تازه، دکمه دریافت اخبار را بزن.") }
+    var message by remember { mutableStateOf("برای دریافت خبرهای تازه، منبع خبری را انتخاب کن.") }
     var selectedCategory by remember { mutableStateOf("همه") }
     var rewriteArticle by remember { mutableStateOf<NewsArticle?>(null) }
     var rewrittenText by remember { mutableStateOf("") }
@@ -299,25 +308,59 @@ private fun NewsRoomPage() {
     var rewriting by remember { mutableStateOf(false) }
     var rewriteMessage by remember { mutableStateOf("") }
     var sendingTelegram by remember { mutableStateOf(false) }
-    val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی")
+    val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی", "سیاسی", "بین‌الملل")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader("اتاق خبر ابریشم پرس", "اولویت با استانداری، فرمانداری‌ها و شهرداری‌های گیلان؛ حداکثر ۲۰ خبر منتخب", "📰")
+        PageHeader("اتاق خبر ابریشم پرس", "سه مسیر مستقل برای رصد اخبار گیلان، ایران و رسانه‌های بین‌المللی", "📰")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("گیلان", "ایران", "بین‌الملل").forEach { source ->
+                FilterChip(
+                    selected = selectedSource == source,
+                    onClick = { selectedSource = source; selectedCategory = "همه" },
+                    label = { Text(source) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Text(
+            when (selectedSource) {
+                "ایران" -> "منابع: خبرگزاری مهر و ایسنا"
+                "بین‌الملل" -> "منابع: Bloomberg، The New York Times، CNN، BBC و Al Jazeera؛ فقط خبرهای مرتبط با ایران"
+                else -> "منابع محلی و رسمی گیلان؛ با اولویت استانداری، فرمانداری‌ها و شهرداری‌ها"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Button(onClick = {
             scope.launch {
                 loading = true
-                message = "در حال دریافت خبرهای رسمی و محلی گیلان..."
+                message = when (selectedSource) {
+                    "ایران" -> "در حال دریافت اخبار ایران از مهر و ایسنا..."
+                    "بین‌الملل" -> "در حال بررسی رسانه‌های بین‌المللی و استخراج خبرهای مرتبط با ایران..."
+                    else -> "در حال دریافت خبرهای رسمی و محلی گیلان..."
+                }
                 try {
-                    val result = withContext(Dispatchers.IO) { fetchGilanNewsRss() }
+                    val result = withContext(Dispatchers.IO) {
+                        when (selectedSource) {
+                            "ایران" -> fetchIranNewsRss()
+                            "بین‌الملل" -> fetchInternationalIranNewsRss()
+                            else -> fetchGilanNewsRss()
+                        }
+                    }
                     articles = result.articles
-                    saveCachedNews(context, result.articles)
-                    message = if (result.articles.isEmpty()) "هیچ خبری دریافت نشد. وضعیت منابع: ${result.feedStatus.joinToString(" | ")}" else "${result.articles.size} خبر دریافت شد. وضعیت منابع: ${result.feedStatus.joinToString(" | ")}"
-                } catch (_: Exception) {
-                    message = "دریافت خبر ناموفق بود؛ اتصال اینترنت را بررسی کن. خبرهای قبلی حفظ شده‌اند."
+                    saveCachedNews(context, result.articles, cacheKey)
+                    message = if (result.articles.isEmpty())
+                        "خبری دریافت نشد. وضعیت منابع: ${result.feedStatus.joinToString(" | ")}"
+                    else
+                        "${result.articles.size} خبر دریافت شد. وضعیت منابع: ${result.feedStatus.joinToString(" | ")}"
+                } catch (e: Exception) {
+                    message = "دریافت خبر ناموفق بود؛ اتصال اینترنت را بررسی کن. خبرهای قبلی حفظ شده‌اند. ${e.message ?: ""}"
                 }
                 loading = false
             }
-        }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "در حال دریافت..." else "⟳ دریافت تازه‌ترین اخبار") }
+        }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Text(if (loading) "در حال دریافت..." else "⟳ دریافت تازه‌ترین اخبار $selectedSource")
+        }
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Text("خبرهای قابل نمایش: ${visible.size} از ${articles.size}", Modifier.padding(12.dp),
@@ -345,12 +388,20 @@ private fun NewsRoomPage() {
                         Text(article.source, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
+                    if (article.imageUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = article.imageUrl,
+                            contentDescription = "تصویر خبر از ${article.source}",
+                            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                     Text(article.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
-                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text("بازنویسی برای ابریشم پرس") }
+                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
                     }
                 }
             }
@@ -365,7 +416,7 @@ private fun NewsRoomPage() {
                 repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Text("خبرها با اولویت اطلاعیه‌ها و گزارش‌های استانداری، فرمانداری‌ها، شهرداری‌ها و شوراهای شهر گیلان از جست‌وجوهای هدفمند و خبر فارسی گردآوری می‌شوند. حداکثر ۲۰ نتیجه نمایش داده می‌شود. خبرهای گردآورنده باید از لینک ناشر اصلی بررسی شوند؛ بازنویسی فقط بر پایه اطلاعات در دسترس انجام می‌شود. اتصال مستقیم به گردش‌کار n8n پروژه خبر کانال هنوز پیکربندی نشده است.",
+        Text(when (selectedSource) { "ایران" -> "خبرهای این بخش از RSS خبرگزاری مهر و ایسنا دریافت می‌شوند. لینک خبر اصلی برای بررسی و بازنویسی حفظ می‌شود."; "بین‌الملل" -> "فقط مطالبی نمایش داده می‌شوند که تیتر یا خلاصه آن‌ها به‌طور مشخص به ایران، ایرانیان، تهران، خلیج فارس یا تنگه هرمز اشاره کند. هنگام بازنویسی، خبر به فارسی ترجمه و در قالب خبری ابریشم پرس تنظیم می‌شود."; else -> "خبرهای گیلان از جست‌وجوهای هدفمند و خبر فارسی گردآوری می‌شوند؛ با اولویت اطلاعیه‌ها و گزارش‌های استانداری، فرمانداری‌ها، شهرداری‌ها و شوراهای شهر. لینک ناشر اصلی حفظ می‌شود." },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val articleForRewrite = rewriteArticle
@@ -376,6 +427,14 @@ private fun NewsRoomPage() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(articleForRewrite.title, style = MaterialTheme.typography.titleSmall)
+                    if (articleForRewrite.imageUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = articleForRewrite.imageUrl,
+                            contentDescription = "تصویر خبر اصلی",
+                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                     if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
                     else {
                         OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
@@ -429,7 +488,17 @@ private fun NewsRoomPage() {
                                 "متن کامل صفحه اصلی: ${fullArticle.ifBlank { "دریافت متن کامل ممکن نشد؛ فقط اطلاعات بالا در دسترس است." }}",
                                 "نشانی صفحه برای بررسی: ${articleForRewrite.link}"
                             ).joinToString("\n")
-                            val prompt = """تو دبیر ارشد تحریریه یک خبرگزاری حرفه‌ای و مسئول آماده‌سازی خبر برای ابریشم پرس هستی. ابتدا تمام اطلاعات منبع را بخوان و خبر را بر اساس ارزش خبری و هرم وارونه تنظیم کن.
+                            val translationInstruction = if (articleForRewrite.source.startsWith("بین‌الملل:")) """
+این مطلب از یک رسانه بین‌المللی و به زبان انگلیسی است. وظیفه تو ترجمه دقیق اطلاعات و تنظیم مستقل خبر برای انتشار در ابریشم پرس است:
+- عنوان، خلاصه و اطلاعات مهم متن انگلیسی را به فارسی معیار و روان برگردان؛ سپس با ساختار و بیان مستقل خبری تنظیم کن. از ترجمه کامل و کلمه‌به‌کلمه متن دارای حق نشر خودداری کن.
+- خبر نهایی را در ۲ تا ۴ پاراگراف و با حفظ مهم‌ترین واقعیت‌ها، زمینه ضروری و جزئیات خبری بنویس؛ متن کوتاه RSS را به‌عنوان متن کامل جا نزن.
+- نام‌ها، سمت‌ها، تاریخ‌ها، اعداد، درصدها، واحدها، ارزها، مکان‌ها و نقل‌قول‌ها را دقیق حفظ کن. نام اشخاص و نهادها را درست به فارسی برگردان و در صورت ابهام، شکل اصلی را حفظ کن.
+- ادعاها، تحلیل‌ها و مواضع منتسب به مقام‌ها یا طرف‌های درگیر را به گوینده نسبت بده؛ آن‌ها را به‌عنوان واقعیت مستقل یا موضع ابریشم پرس ننویس.
+- هیچ واقعیت، علت، پیامد، سابقه یا تحلیل تازه‌ای اضافه نکن. اگر متن کامل در دسترس نیست، فقط بر اساس تیتر و خلاصه موجود بنویس و محدودیت اطلاعات را در پیام وضعیت اعلام کن.
+- خروجی نهایی باید فارسی و دقیقاً در همان قالب JSON تعیین‌شده باشد.
+""" else ""
+                            val prompt = """$translationInstruction
+تو دبیر ارشد تحریریه یک خبرگزاری حرفه‌ای و مسئول آماده‌سازی خبر برای ابریشم پرس هستی. ابتدا تمام اطلاعات منبع را بخوان و خبر را بر اساس ارزش خبری و هرم وارونه تنظیم کن.
 
 قالب خروجی فقط یک JSON معتبر و بدون Markdown باشد:
 {"headline":"تیتر اصلی","alternatives":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"body":"متن کامل خبر در ۲ تا ۴ پاراگراف"}
@@ -609,6 +678,19 @@ private fun fetchArticleText(address: String): String {
     } finally { connection.disconnect() }
 }
 
+private fun extractNewsImage(html: String): String {
+    val patterns = listOf(
+        Regex("""(?is)<img[^>]+(?:src|data-src)=["']([^"']+)["']"""),
+        Regex("""(?is)<media:thumbnail[^>]+url=["']([^"']+)["']"""),
+        Regex("""(?is)<media:content[^>]+url=["']([^"']+)["']""")
+    )
+    for (pattern in patterns) {
+        val candidate = pattern.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        if (candidate.startsWith("https://") || candidate.startsWith("http://")) return candidate
+    }
+    return ""
+}
+
 private fun cleanNewsHtml(value: String): String {
     return value.replace(Regex("""(?is)<script.*?</script>|<style.*?</style>"""), " ")
         .replace(Regex("""(?i)<br\s*/?>|</p>|</div>|</li>"""), " ")
@@ -657,19 +739,29 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                 parser.setInput(stream, "UTF-8")
                 var event = parser.eventType
                 var insideEntry = false
-                var title = ""; var link = ""; var source = ""; var published = ""
+                var title = ""; var link = ""; var source = ""; var published = ""; var imageUrl = ""
                 while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     when (event) {
                         org.xmlpull.v1.XmlPullParser.START_TAG -> {
                             val tag = parser.name.substringAfter(':').lowercase()
                             when (tag) {
-                                "item", "entry" -> { insideEntry = true; title = ""; link = ""; source = ""; published = "" }
+                                "item", "entry" -> { insideEntry = true; title = ""; link = ""; source = ""; published = ""; imageUrl = "" }
                                 "title" -> if (insideEntry) title = parser.nextText().trim()
                                 "link" -> if (insideEntry) {
                                     val href = parser.getAttributeValue(null, "href")
                                     link = (href ?: parser.nextText()).trim()
                                 }
                                 "source" -> if (insideEntry) source = parser.nextText().trim()
+                                "enclosure", "thumbnail", "content" -> if (insideEntry && imageUrl.isBlank()) {
+                                    val candidate = parser.getAttributeValue(null, "url") ?: parser.getAttributeValue(null, "href")
+                                    val type = parser.getAttributeValue(null, "type") ?: ""
+                                    val medium = parser.getAttributeValue(null, "medium") ?: ""
+                                    if (!candidate.isNullOrBlank() &&
+                                        (tag != "content" || medium.equals("image", true) || type.startsWith("image", true) || candidate.matches(Regex("""(?i).*\.(jpg|jpeg|png|webp|gif)(\?.*)?$""")))) {
+                                        imageUrl = candidate.trim()
+                                    }
+                                }
+                                "description" -> if (insideEntry && imageUrl.isBlank()) imageUrl = extractNewsImage(parser.nextText())
                                 "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) published = parser.nextText().trim()
                             }
                         }
@@ -685,7 +777,7 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                                         title.contains(Regex("اقتصاد|بازار|قیمت|سرمایه|صادرات")) -> "اقتصادی"
                                         else -> query.third
                                     }
-                                    results.add(NewsArticle(title, link, source.ifBlank { query.first }, published, category))
+                                    results.add(NewsArticle(title, link, source.ifBlank { query.first }, published, category, imageUrl = imageUrl))
                                     count++
                                 }
                                 insideEntry = false
@@ -728,23 +820,174 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
     return NewsFetchResult(unique, statuses)
 }
 
-private fun loadCachedNews(context: Context): List<NewsArticle> = try {
-    val raw = context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).getString("articles", "[]") ?: "[]"
+private fun classifyNewsCategory(title: String): String {
+    val value = title.lowercase()
+    return when {
+        value.contains(Regex("شهرداری|فرمانداری|استانداری|شورای شهر|شهردار|فرماندار|استاندار")) -> "مدیریتی"
+        value.contains(Regex("ورزش|فوتبال|والیبال|بسکتبال|sport|football")) -> "ورزشی"
+        value.contains(Regex("حادثه|تصادف|آتش.?سوزی|غرق|نجات|accident|fire")) -> "حوادث"
+        value.contains(Regex("فرهنگ|هنر|جشنواره|موسیقی|کتاب|culture|art")) -> "فرهنگی"
+        value.contains(Regex("اقتصاد|بازار|قیمت|سرمایه|صادرات|economy|market|oil|trade")) -> "اقتصادی"
+        value.contains(Regex("سیاست|انتخابات|دولت|مجلس|تحریم|مذاکره|politic|election|sanction|diplomacy")) -> "سیاسی"
+        else -> "بین‌الملل"
+    }
+}
+
+private fun fetchRssSources(
+    feeds: List<Pair<String, String>>,
+    internationalIranOnly: Boolean
+): NewsFetchResult {
+    val results = mutableListOf<NewsArticle>()
+    val statuses = mutableListOf<String>()
+    val iranKeywords = Regex(
+        """(?i)\biran\b|\biranian(s)?\b|\btehran\b|\bpersian gulf\b|\bstrait of hormuz\b|\bhormuz\b|\birgc\b|\biran[- ]nuclear\b|\bnuclear[- ]iran\b"""
+    )
+    feeds.forEach { (sourceName, address) ->
+        var count = 0
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 9000
+                readTimeout = 11000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HamedAI/1.15.4")
+                setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                statuses.add("$sourceName: HTTP $code")
+                return@forEach
+            }
+            connection.inputStream.use { stream ->
+                val parser = android.util.Xml.newPullParser()
+                parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                parser.setInput(stream, "UTF-8")
+                var event = parser.eventType
+                var insideEntry = false
+                var title = ""
+                var link = ""
+                var published = ""
+                var summary = ""
+                var imageUrl = ""
+                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                            val tag = parser.name.substringAfter(':').lowercase()
+                            when (tag) {
+                                "item", "entry" -> {
+                                    insideEntry = true
+                                    title = ""; link = ""; published = ""; summary = ""; imageUrl = ""
+                                }
+                                "title" -> if (insideEntry) title = parser.nextText().trim()
+                                "link" -> if (insideEntry) {
+                                    val href = parser.getAttributeValue(null, "href")
+                                    val rel = parser.getAttributeValue(null, "rel") ?: ""
+                                    val type = parser.getAttributeValue(null, "type") ?: ""
+                                    if (rel.equals("enclosure", true) && type.startsWith("image", true)) {
+                                        if (imageUrl.isBlank()) imageUrl = href.orEmpty()
+                                    } else if (href != null) {
+                                        if (link.isBlank()) link = href.trim()
+                                    } else {
+                                        val textValue = parser.nextText().trim()
+                                        if (link.isBlank()) link = textValue
+                                    }
+                                }
+                                "enclosure", "thumbnail", "content" -> if (insideEntry && imageUrl.isBlank()) {
+                                    val candidate = parser.getAttributeValue(null, "url")
+                                        ?: parser.getAttributeValue(null, "href")
+                                    val type = parser.getAttributeValue(null, "type") ?: ""
+                                    val medium = parser.getAttributeValue(null, "medium") ?: ""
+                                    if (!candidate.isNullOrBlank() &&
+                                        (tag != "content" || medium.equals("image", true) || type.startsWith("image", true) || candidate.matches(Regex("""(?i).*\.(jpg|jpeg|png|webp|gif)(\?.*)?$""")))) {
+                                        imageUrl = candidate.trim()
+                                    }
+                                }
+                                "description", "summary", "encoded" -> if (insideEntry) {
+                                    val rawSummary = parser.nextText()
+                                    if (imageUrl.isBlank()) imageUrl = extractNewsImage(rawSummary)
+                                    if (summary.isBlank()) summary = cleanNewsHtml(rawSummary).take(700)
+                                }
+                                "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) {
+                                    published = parser.nextText().trim()
+                                }
+                            }
+                        }
+                        org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                            val tag = parser.name.substringAfter(':').lowercase()
+                            if ((tag == "item" || tag == "entry") && insideEntry) {
+                                if (title.isNotBlank() && link.startsWith("http")) {
+                                    val searchable = "$title $summary"
+                                    if (!internationalIranOnly || iranKeywords.containsMatchIn(searchable)) {
+                                        val sourceLabel = if (internationalIranOnly) "بین‌الملل: $sourceName" else "ایران: $sourceName"
+                                        results.add(
+                                            NewsArticle(
+                                                title = title,
+                                                link = link,
+                                                source = sourceLabel,
+                                                published = published,
+                                                category = classifyNewsCategory(title),
+                                                summary = summary,
+                                                imageUrl = imageUrl
+                                            )
+                                        )
+                                        count++
+                                    }
+                                }
+                                insideEntry = false
+                            }
+                        }
+                    }
+                    event = parser.next()
+                }
+            }
+            statuses.add("$sourceName: $count خبر مرتبط")
+        } catch (e: Exception) {
+            statuses.add("$sourceName: خطای دریافت (${e.message ?: "نامشخص"})")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+    val unique = results.distinctBy { it.link }.sortedByDescending { it.published }.take(40)
+    return NewsFetchResult(unique, statuses)
+}
+
+private fun fetchIranNewsRss(): NewsFetchResult = fetchRssSources(
+    listOf(
+        "خبرگزاری مهر" to "https://www.mehrnews.com/rss",
+        "خبرگزاری ایسنا" to "https://www.isna.ir/rss"
+    ),
+    internationalIranOnly = false
+)
+
+private fun fetchInternationalIranNewsRss(): NewsFetchResult = fetchRssSources(
+    listOf(
+        "Bloomberg" to "https://www.bloomberg.com/feeds/news.rss",
+        "The New York Times - World" to "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+        "The New York Times - Middle East" to "https://rss.nytimes.com/services/xml/rss/nyt/MiddleEast.xml",
+        "CNN - World" to "https://rss.cnn.com/rss/edition_world.rss",
+        "BBC - World" to "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "Al Jazeera" to "https://www.aljazeera.com/xml/rss/all.xml"
+    ),
+    internationalIranOnly = true
+)
+
+private fun loadCachedNews(context: Context, cacheKey: String = "articles"): List<NewsArticle> = try {
+    val raw = context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).getString(cacheKey, "[]") ?: "[]"
     val array = JSONArray(raw)
     (0 until array.length()).mapNotNull { i ->
         val item = array.optJSONObject(i) ?: return@mapNotNull null
         NewsArticle(item.optString("title"), item.optString("link"), item.optString("source"),
-            item.optString("published"), item.optString("category"), item.optString("summary"))
+            item.optString("published"), item.optString("category"), item.optString("summary"), item.optString("imageUrl"))
     }
 } catch (_: Exception) { emptyList() }
 
-private fun saveCachedNews(context: Context, articles: List<NewsArticle>) {
+private fun saveCachedNews(context: Context, articles: List<NewsArticle>, cacheKey: String = "articles") {
     val array = JSONArray()
-    articles.take(20).forEach { a ->
+    articles.take(40).forEach { a ->
         array.put(JSONObject().put("title", a.title).put("link", a.link).put("source", a.source)
-            .put("published", a.published).put("category", a.category).put("summary", a.summary))
+            .put("published", a.published).put("category", a.category).put("summary", a.summary).put("imageUrl", a.imageUrl))
     }
-    context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).edit().putString("articles", array.toString()).apply()
+    context.getSharedPreferences("hamed_ai_news", Context.MODE_PRIVATE).edit().putString(cacheKey, array.toString()).apply()
 }
 
 @Composable
