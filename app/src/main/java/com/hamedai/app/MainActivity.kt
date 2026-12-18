@@ -1074,6 +1074,29 @@ private fun JournalismPriorityTools(onNewsGenerated: (String, String, String) ->
         }
     }
 
+    val audioFileLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { audioUri ->
+        if (audioUri != null) {
+            try {
+                val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
+                    putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "در حال تبدیل فایل صوتی به متن")
+                    putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    // Android 11+ recognizers may accept an existing audio URI.
+                    putExtra("android.speech.extra.AUDIO_INJECT_SOURCE", audioUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                status = "فایل انتخاب شد؛ در حال ارسال برای تشخیص گفتار. پشتیبانی به برنامه تشخیص گفتار گوشی بستگی دارد."
+                speechLauncher.launch(intent)
+            } catch (_: Exception) {
+                status = "امکان پردازش این فایل با سرویس تشخیص گفتار گوشی وجود ندارد."
+            }
+        }
+    }
+
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(3.dp)) {
@@ -1106,6 +1129,17 @@ private fun JournalismPriorityTools(onNewsGenerated: (String, String, String) ->
                 OutlinedButton(onClick = { rawNotes = ""; status = "" },
                     modifier = Modifier.weight(1f)) { Text("پاک‌کردن یادداشت") }
             }
+            OutlinedButton(
+                onClick = { audioFileLauncher.launch("audio/*") },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("📁 بارگذاری فایل صوتی ذخیره‌شده")
+            }
+            Text(
+                "فایل صوتی را از حافظه گوشی انتخاب کن. پشتیبانی از تبدیل فایل به متن به سرویس تشخیص گفتار نصب‌شده روی گوشی بستگی دارد.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Button(onClick = {
                 scope.launch {
                     newsLoading = true
