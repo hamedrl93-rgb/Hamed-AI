@@ -396,7 +396,8 @@ private fun NewsRoomPage() {
                         )
                     }
                     Text(article.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)                    Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    if (article.summary.isNotBlank()) Text(article.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
                         Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
@@ -595,7 +596,8 @@ private fun sendPhotoCaptionToTelegram(photoUrl: String, caption: String, publis
     val digestInput = "$publishedUrl|$photoUrl|$caption"
     val digest = java.security.MessageDigest.getInstance("SHA-256")
         .digest(digestInput.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }    val payload = JSONObject()
+        .joinToString("") { "%02x".format(it) }
+    val payload = JSONObject()
         .put("channel", "@abrishampress")
         .put("photoUrl", photoUrl)
         .put("caption", caption)
@@ -1744,7 +1746,8 @@ private fun RemindersPage() {
     var title by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf("") }
     var selectedYear by remember { mutableStateOf("۱۴۰۵") }
-    var selectedMonth by remember { mutableStateOf("۰۹") }    var selectedDay by remember { mutableStateOf("۱۵") }
+    var selectedMonth by remember { mutableStateOf("۰۹") }
+    var selectedDay by remember { mutableStateOf("۱۵") }
     var selectedHour by remember { mutableStateOf("۱۰") }
     var selectedMinute by remember { mutableStateOf("۳۰") }
     var editingId by remember { mutableStateOf<Long?>(null) }
@@ -2142,7 +2145,8 @@ private fun ITToolsPage() {
         }
         HorizontalDivider()
         Text("محاسبه‌گر Subnet", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(ipAddress, { ipAddress = it }, Modifier.fillMaxWidth(), label = { Text("IPv4") }, singleLine = true)        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Prefix / CIDR (مثلاً 24)") }, singleLine = true)
+        OutlinedTextField(ipAddress, { ipAddress = it }, Modifier.fillMaxWidth(), label = { Text("IPv4") }, singleLine = true)
+        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Prefix / CIDR (مثلاً 24)") }, singleLine = true)
         OutlinedButton(onClick = { subnetResult = calculateSubnet(ipAddress.trim(), prefix.trim()) },
             modifier = Modifier.fillMaxWidth()) { Text("محاسبه Subnet") }
         if (subnetResult.isNotBlank()) Text(subnetResult, style = MaterialTheme.typography.bodyMedium)
