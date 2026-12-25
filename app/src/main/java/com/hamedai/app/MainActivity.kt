@@ -157,7 +157,8 @@ private fun HamedAiApp() {
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> ITToolsPage()
-                AppPage.NEWS -> NewsRoomPage()\n                AppPage.NEWS_FINDER -> NewsFinderPage()
+                AppPage.NEWS -> NewsRoomPage()
+                AppPage.NEWS_FINDER -> NewsFinderPage()
                 AppPage.INSTAGRAM -> InstagramStudioPage()
                 AppPage.DRUGS -> DrugFinderPage()
                 AppPage.TELEGRAM -> TelegramPage()
@@ -255,7 +256,8 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             Triple("ابزارهای کاربردی", "⚒", AppPage.IT),
             Triple("اخبار و رسانه", "▤", AppPage.JOURNALISM),
             Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM),
-            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),\n            Triple("خبر‌یاب", "🔎", AppPage.NEWS_FINDER),
+            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),
+            Triple("خبر‌یاب", "🔎", AppPage.NEWS_FINDER),
             Triple("استودیوی اینستاگرام", "◎", AppPage.INSTAGRAM),
             Triple("دارویاب هوشمند", "💊", AppPage.DRUGS),
             Triple("دستیار تلگرام", "✉", AppPage.TELEGRAM)
