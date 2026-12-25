@@ -650,7 +650,7 @@ private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
         val code = connection.responseCode
         if (code !in 200..299) throw IllegalStateException("HTTP $code")
         val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val pattern = Regex("""<a[^>]+href=["'](https?://khabarfarsi\\.com/u/[^"']+|/u/[^"']+)["'][^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val pattern = Regex("""<a[^>]+href=["'](https?://khabarfarsi\.com/u/[^"']+|/u/[^"']+)["'][^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         val output = mutableListOf<NewsArticle>()
         pattern.findAll(html).forEach { match ->
             val href = match.groupValues[1]
@@ -720,124 +720,31 @@ private fun cleanNewsHtml(value: String): String {
 }
 
 private fun fetchGilanNewsRss(): NewsFetchResult {
-    // تمرکز نسخه ۱.۱۰.۶ بر خبرهای رسمی مدیریت استان و شهرستان‌هاست.
-    // Google News فقط نقش گردآورنده دارد؛ لینک اصلی هر خبر حفظ می‌شود.
-    val targetedQueries = listOf(
-        Triple("استانداری گیلان", "site:gilan.ir استانداری گیلان OR فرمانداری گیلان", "مدیریتی"),
-        Triple("فرمانداری‌های گیلان", "(فرمانداری OR فرماندار OR بخشداری) (گیلان OR رشت OR لاهیجان OR لنگرود OR آستانه OR سیاهکل OR رودسر OR رودبار OR انزلی OR آستارا)", "مدیریتی"),
-        Triple("شهرداری‌های گیلان", "(شهرداری OR شهردار OR شورای شهر) (گیلان OR رشت OR لاهیجان OR لنگرود OR آستانه OR سیاهکل OR رودسر OR رودبار OR انزلی OR آستارا)", "مدیریتی"),
-        Triple("شهرداری لاهیجان", "site:lahijan.ir OR (شهرداری لاهیجان OR شورای شهر لاهیجان)", "مدیریتی"),
-        Triple("مدیریت شهری رشت", "(شهرداری رشت OR شورای شهر رشت OR شهردار رشت)", "مدیریتی"),
-        Triple("مدیریت شهری لنگرود", "(شهرداری لنگرود OR شورای شهر لنگرود OR شهردار لنگرود)", "مدیریتی"),
-        Triple("مدیریت شهری شهرستان‌ها", "(شهرداری آستانه اشرفیه OR شهرداری سیاهکل OR شهرداری رودسر OR شهرداری رودبار OR شهرداری بندرانزلی OR شهرداری آستارا)", "مدیریتی"),
-        Triple("اخبار ادارات گیلان", "(اداره کل OR مدیرکل OR دستگاه اجرایی) گیلان (افتتاح OR پروژه OR جلسه OR مصوبه OR خدمات)", "استانی"),
-        Triple("خبرهای محلی گیلان", "(لاهیجان OR لنگرود OR رشت OR آستانه اشرفیه OR سیاهکل OR رودسر OR رودبار OR انزلی OR آستارا) (گیلان)", "استانی")
-    )
-    val results = mutableListOf<NewsArticle>()
+    // خبر فارسی یک صفحه اختصاصی برای استان گیلان دارد؛ برای جلوگیری از
+    // محدودیت HTTP 429، دریافت اصلی از همان صفحه انجام می‌شود و به درخواست‌های متعدد Google News وابسته نیست.
     val statuses = mutableListOf<String>()
-    targetedQueries.forEach { query ->
-        var count = 0
-        var connection: HttpURLConnection? = null
-        try {
-            val address = "https://news.google.com/rss/search?q=" + Uri.encode(query.second + " when:14d") + "&hl=fa&gl=IR&ceid=IR:fa"
-            connection = (URL(address).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 9000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HamedAI/1.10.6")
-                setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
-            }
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                statuses.add("${query.first}: HTTP $code")
-                return@forEach
-            }
-            connection.inputStream.use { stream ->
-                val parser = android.util.Xml.newPullParser()
-                parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-                parser.setInput(stream, "UTF-8")
-                var event = parser.eventType
-                var insideEntry = false
-                var title = ""; var link = ""; var source = ""; var published = ""; var imageUrl = ""
-                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                    when (event) {
-                        org.xmlpull.v1.XmlPullParser.START_TAG -> {
-                            val tag = parser.name.substringAfter(':').lowercase()
-                            when (tag) {
-                                "item", "entry" -> { insideEntry = true; title = ""; link = ""; source = ""; published = ""; imageUrl = "" }
-                                "title" -> if (insideEntry) title = parser.nextText().trim()
-                                "link" -> if (insideEntry) {
-                                    val href = parser.getAttributeValue(null, "href")
-                                    link = (href ?: parser.nextText()).trim()
-                                }
-                                "source" -> if (insideEntry) source = parser.nextText().trim()
-                                "enclosure", "thumbnail", "content" -> if (insideEntry && imageUrl.isBlank()) {
-                                    val candidate = parser.getAttributeValue(null, "url") ?: parser.getAttributeValue(null, "href")
-                                    val type = parser.getAttributeValue(null, "type") ?: ""
-                                    val medium = parser.getAttributeValue(null, "medium") ?: ""
-                                    if (!candidate.isNullOrBlank() &&
-                                        (tag != "content" || medium.equals("image", true) || type.startsWith("image", true) || candidate.matches(Regex("""(?i).*\.(jpg|jpeg|png|webp|gif)(\?.*)?$""")))) {
-                                        imageUrl = candidate.trim()
-                                    }
-                                }
-                                "description", "summary", "encoded" -> if (insideEntry && imageUrl.isBlank()) imageUrl = extractNewsImage(parser.nextText())
-                                "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) published = parser.nextText().trim()
-                            }
-                        }
-                        org.xmlpull.v1.XmlPullParser.END_TAG -> {
-                            val tag = parser.name.substringAfter(':').lowercase()
-                            if ((tag == "item" || tag == "entry") && insideEntry) {
-                                if (title.isNotBlank() && link.startsWith("http")) {
-                                    val category = when {
-                                        title.contains(Regex("شهرداری|فرمانداری|استانداری|شورای شهر|شهردار|فرماندار|استاندار")) -> "مدیریتی"
-                                        title.contains(Regex("ورزش|فوتبال|والیبال|بسکتبال")) -> "ورزشی"
-                                        title.contains(Regex("حادثه|تصادف|آتش.?سوزی|غرق|نجات")) -> "حوادث"
-                                        title.contains(Regex("فرهنگ|هنر|جشنواره|موسیقی|کتاب")) -> "فرهنگی"
-                                        title.contains(Regex("اقتصاد|بازار|قیمت|سرمایه|صادرات")) -> "اقتصادی"
-                                        else -> query.third
-                                    }
-                                    results.add(NewsArticle(title, link, source.ifBlank { query.first }, published, category, imageUrl = imageUrl))
-                                    count++
-                                }
-                                insideEntry = false
-                            }
-                        }
-                    }
-                    event = parser.next()
+    return try {
+        val (articles, httpCode) = fetchKhabarfarsiGilan()
+        statuses.add("خبر فارسی گیلان: HTTP $httpCode، ${articles.size} خبر")
+        val localKeywords = Regex("گیلان|لاهیجان|لنگرود|رشت|آستانه|سیاهکل|رودسر|رودبار|انزلی|آستارا|املش|فومن|صومعه|رضوانشهر|تالش|خمام|شفت")
+        val relevant = articles.filter { article -> localKeywords.containsMatchIn(article.title + " " + article.summary) }
+        val sorted = relevant.distinctBy { it.link }
+            .sortedWith(compareByDescending<NewsArticle> {
+                val text = it.title + " " + it.summary + " " + it.source
+                when {
+                    text.contains(Regex("استانداری|فرمانداری|فرماندار|شهرداری|شهردار|شورای شهر")) -> 3
+                    text.contains(Regex("لاهیجان|لنگرود|رشت|آستانه|سیاهکل|رودسر|رودبار|انزلی|آستارا")) -> 2
+                    else -> 1
                 }
-            }
-            statuses.add("${query.first}: $count خبر")
-        } catch (_: Exception) {
-            statuses.add("${query.first}: خطای دریافت")
-        } finally { connection?.disconnect() }
+            }.thenByDescending { it.published })
+            .take(40)
+        if (sorted.isEmpty()) statuses.add("خبر فارسی گیلان: خبر مرتبطی پس از پالایش پیدا نشد")
+        NewsFetchResult(sorted, statuses)
+    } catch (e: Exception) {
+        statuses.add("خبر فارسی گیلان: خطای دریافت (${e.message ?: "نامشخص"})")
+        NewsFetchResult(emptyList(), statuses)
     }
-    try {
-        val kh = fetchKhabarfarsiGilan()
-        results.addAll(kh.first)
-        statuses.add("خبر فارسی گیلان: ${kh.first.size} خبر")
-    } catch (_: Exception) { statuses.add("خبر فارسی گیلان: خطای دریافت") }
-    fun priority(article: NewsArticle): Int {
-        val text = (article.title + " " + article.source).lowercase()
-        var score = 0
-        if (text.contains("استانداری") || text.contains("gilan.ir")) score += 100
-        if (text.contains("فرمانداری") || text.contains("فرماندار")) score += 90
-        if (text.contains("شهرداری") || text.contains("شهردار") || text.contains("شورای شهر")) score += 85
-        if (text.contains("لاهیجان") || text.contains("لنگرود") || text.contains("رشت") ||
-            text.contains("آستانه") || text.contains("سیاهکل") || text.contains("رودسر") ||
-            text.contains("رودبار") || text.contains("انزلی") || text.contains("آستارا")) score += 25
-        if (article.category == "مدیریتی") score += 40
-        return score
-    }
-    val unique = results.distinctBy { it.link }
-        .filter { article ->
-            val text = (article.title + " " + article.source).lowercase()
-            text.contains(Regex("گیلان|لاهیجان|لنگرود|رشت|آستانه|سیاهکل|رودسر|رودبار|انزلی|آستارا|شهرداری|فرمانداری|استانداری"))
-        }
-        .sortedWith(compareByDescending<NewsArticle> { priority(it) }.thenByDescending { it.published })
-        .take(20)
-    return NewsFetchResult(unique, statuses)
 }
-
 private fun classifyNewsCategory(title: String): String {
     val value = title.lowercase()
     return when {
@@ -972,7 +879,9 @@ private fun fetchRssSources(
 private fun fetchIranNewsRss(): NewsFetchResult = fetchRssSources(
     listOf(
         "خبرگزاری مهر" to "https://www.mehrnews.com/rss",
-        "اصلاحات نیوز" to "https://eslahatnews.com/fa/rss/allnews"
+        // هر دو فید زیر در صفحه رسمی RSS اصلاحات نیوز معرفی شده‌اند.
+        "اصلاحات نیوز" to "https://eslahatnews.com/fa/rss/allnews",
+        "اصلاحات نیوز (صفحه نخست)" to "https://eslahatnews.com/fa/rss/1"
     ),
     internationalIranOnly = false
 )
