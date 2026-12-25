@@ -307,6 +307,7 @@ private fun NewsRoomPage() {
     var rewriting by remember { mutableStateOf(false) }
     var rewriteMessage by remember { mutableStateOf("") }
     var sendingTelegram by remember { mutableStateOf(false) }
+    var sendWithPhoto by remember { mutableStateOf(false) }
     val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی", "سیاسی", "بین‌الملل")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -323,7 +324,7 @@ private fun NewsRoomPage() {
         }
         Text(
             when (selectedSource) {
-                "ایران" -> "منابع: خبرگزاری مهر و ایسنا"
+                "ایران" -> "منابع: خبرگزاری مهر و اصلاحات نیوز"
                 "بین‌الملل" -> "منابع: Bloomberg، The New York Times، CNN، BBC و Al Jazeera؛ فقط خبرهای مرتبط با ایران"
                 else -> "منابع محلی و رسمی گیلان؛ با اولویت استانداری، فرمانداری‌ها و شهرداری‌ها"
             },
@@ -334,7 +335,7 @@ private fun NewsRoomPage() {
             scope.launch {
                 loading = true
                 message = when (selectedSource) {
-                    "ایران" -> "در حال دریافت اخبار ایران از مهر و ایسنا..."
+                    "ایران" -> "در حال دریافت اخبار ایران از مهر و اصلاحات نیوز..."
                     "بین‌الملل" -> "در حال بررسی رسانه‌های بین‌المللی و استخراج خبرهای مرتبط با ایران..."
                     else -> "در حال دریافت خبرهای رسمی و محلی گیلان..."
                 }
@@ -400,7 +401,7 @@ private fun NewsRoomPage() {
                     Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
-                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = "" }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
+                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = ""; sendWithPhoto = article.imageUrl.isNotBlank() }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
                     }
                 }
             }
@@ -415,7 +416,7 @@ private fun NewsRoomPage() {
                 repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Text(when (selectedSource) { "ایران" -> "خبرهای این بخش از RSS خبرگزاری مهر و ایسنا دریافت می‌شوند. لینک خبر اصلی برای بررسی و بازنویسی حفظ می‌شود."; "بین‌الملل" -> "فقط مطالبی نمایش داده می‌شوند که تیتر یا خلاصه آن‌ها به‌طور مشخص به ایران، ایرانیان، تهران، خلیج فارس یا تنگه هرمز اشاره کند. هنگام بازنویسی، خبر به فارسی ترجمه و در قالب خبری ابریشم پرس تنظیم می‌شود."; else -> "خبرهای گیلان از جست‌وجوهای هدفمند و خبر فارسی گردآوری می‌شوند؛ با اولویت اطلاعیه‌ها و گزارش‌های استانداری، فرمانداری‌ها، شهرداری‌ها و شوراهای شهر. لینک ناشر اصلی حفظ می‌شود." },
+        Text(when (selectedSource) { "ایران" -> "خبرهای این بخش از RSS خبرگزاری مهر و اصلاحات نیوز دریافت می‌شوند. لینک خبر اصلی برای بررسی و بازنویسی حفظ می‌شود."; "بین‌الملل" -> "فقط مطالبی نمایش داده می‌شوند که تیتر یا خلاصه آن‌ها به‌طور مشخص به ایران، ایرانیان، تهران، خلیج فارس یا تنگه هرمز اشاره کند. هنگام بازنویسی، خبر به فارسی ترجمه و در قالب خبری ابریشم پرس تنظیم می‌شود."; else -> "خبرهای گیلان از جست‌وجوهای هدفمند و خبر فارسی گردآوری می‌شوند؛ با اولویت اطلاعیه‌ها و گزارش‌های استانداری، فرمانداری‌ها، شهرداری‌ها و شوراهای شهر. لینک ناشر اصلی حفظ می‌شود." },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val articleForRewrite = rewriteArticle
@@ -436,6 +437,14 @@ private fun NewsRoomPage() {
                     }
                     if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
                     else {
+                        Text("نحوه انتشار در کانال تلگرام", style = MaterialTheme.typography.labelLarge)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = sendWithPhoto, onClick = { sendWithPhoto = true }, enabled = articleForRewrite.imageUrl.isNotBlank(), label = { Text("با عکس") })
+                            FilterChip(selected = !sendWithPhoto, onClick = { sendWithPhoto = false }, label = { Text("بدون عکس") })
+                        }
+                        if (sendWithPhoto) {
+                            Text("کپشن عکس: ${rewrittenText.codePointCount(0, rewrittenText.length)} از ۱۰۲۴ نویسه", style = MaterialTheme.typography.bodySmall, color = if (rewrittenText.codePointCount(0, rewrittenText.length) > 1024) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
                         if (alternativeHeadlines.isNotEmpty()) {
                             Text("تیترهای جایگزین؛ برای انتخاب لمس کن", style = MaterialTheme.typography.labelMedium)
@@ -458,20 +467,20 @@ private fun NewsRoomPage() {
                             clip.setPrimaryClip(ClipData.newPlainText("خبر ابریشم پرس", rewrittenText))
                             rewriteMessage = "متن خبر کپی شد."
                         }) { Text("کپی متن") }
-                        Button(enabled = !sendingTelegram, onClick = {
+                        Button(enabled = !sendingTelegram && (!sendWithPhoto || (articleForRewrite.imageUrl.isNotBlank() && rewrittenText.codePointCount(0, rewrittenText.length) <= 1024)), onClick = {
                             scope.launch {
                                 sendingTelegram = true
-                                rewriteMessage = "در حال ارسال به کانال ابریشم پرس..."
+                                rewriteMessage = if (sendWithPhoto) "در حال ارسال خبر همراه عکس به کانال ابریشم پرس..." else "در حال ارسال متن خبر به کانال ابریشم پرس..."
                                 try {
                                     val result = withContext(Dispatchers.IO) {
-                                        sendNewsToTelegram(rewrittenText, articleForRewrite.link)
+                                        if (sendWithPhoto) sendPhotoCaptionToTelegram(articleForRewrite.imageUrl, rewrittenText, articleForRewrite.link) else sendNewsToTelegram(rewrittenText, articleForRewrite.link)
                                     }
                                     rewriteMessage = result
                                 } catch (e: Exception) {
                                     rewriteMessage = "ارسال انجام نشد: ${e.message ?: "خطای ارتباط"}"
                                 } finally { sendingTelegram = false }
                             }
-                        }) { Text(if (sendingTelegram) "در حال ارسال..." else "ارسال به تلگرام") }
+                        }) { Text(if (sendingTelegram) "در حال ارسال..." else if (sendWithPhoto) "ارسال همراه عکس" else "ارسال بدون عکس") }
                     }
                 } else TextButton(enabled = !rewriting, onClick = {
                     scope.launch {
@@ -760,7 +769,7 @@ private fun fetchGilanNewsRss(): NewsFetchResult {
                                         imageUrl = candidate.trim()
                                     }
                                 }
-                                "description" -> if (insideEntry && imageUrl.isBlank()) imageUrl = extractNewsImage(parser.nextText())
+                                "description", "summary", "encoded" -> if (insideEntry && imageUrl.isBlank()) imageUrl = extractNewsImage(parser.nextText())
                                 "pubdate", "published", "updated", "date" -> if (insideEntry && published.isBlank()) published = parser.nextText().trim()
                             }
                         }
@@ -952,7 +961,7 @@ private fun fetchRssSources(
 private fun fetchIranNewsRss(): NewsFetchResult = fetchRssSources(
     listOf(
         "خبرگزاری مهر" to "https://www.mehrnews.com/rss",
-        "خبرگزاری ایسنا" to "https://www.isna.ir/rss"
+        "اصلاحات نیوز" to "https://eslahatnews.com/fa/rss/allnews"
     ),
     internationalIranOnly = false
 )
