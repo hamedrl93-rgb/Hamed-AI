@@ -36,7 +36,8 @@ internal fun NewsFinderPage() {
     var notes by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("🔎  خبر‌یاب", style=MaterialTheme.typography.headlineSmall, color=MaterialTheme.colorScheme.primary)\n        Text("جست‌وجوی چندمنبعی و تولید خبر اختصاصی ابریشم پرس", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("🔎  خبر‌یاب", style=MaterialTheme.typography.headlineSmall, color=MaterialTheme.colorScheme.primary)
+        Text("جست‌وجوی چندمنبعی و تولید خبر اختصاصی ابریشم پرس", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(topic,{topic=it},Modifier.fillMaxWidth(),label={Text("موضوع خبر")},placeholder={Text("مثلاً: وضعیت پروژه‌های عمرانی لاهیجان")},minLines=2)
         OutlinedTextField(links,{links=it},Modifier.fillMaxWidth(),label={Text("لینک خبرها؛ هر لینک در یک خط")},minLines=3)
         Button(onClick={
