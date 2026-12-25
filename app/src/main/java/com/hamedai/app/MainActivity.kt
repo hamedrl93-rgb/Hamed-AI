@@ -655,11 +655,14 @@ private fun fetchKhabarfarsiGilan(): Pair<List<NewsArticle>, Int> {
             if (title.length < 12 || title.contains("ادامه خبر")) return@forEach
             val absolute = if (href.startsWith("http")) href else "https://khabarfarsi.com$href"
             if (output.any { it.link == absolute }) return@forEach
+            val cardStart = (match.range.first - 900).coerceAtLeast(0)
             val end = (match.range.last + 1100).coerceAtMost(html.length)
+            val cardHtml = html.substring(cardStart, end)
+            val imageUrl = extractNewsImage(cardHtml)
             val contextText = cleanNewsHtml(html.substring(match.range.last, end))
             val excerpt = contextText.replace(title, "").replace("سایر منابع:", "").replace("بازتاب شبکه‌های اجتماعی", "").trim()
                 .split(Regex("\\s{2,}|(?=سایر منابع)")).firstOrNull().orEmpty().take(360).trim()
-            output.add(NewsArticle(title, absolute, "خبر فارسی / رسانه گردآورنده", "", "اجتماعی", excerpt))
+            output.add(NewsArticle(title, absolute, "خبر فارسی / رسانه گردآورنده", "", "اجتماعی", excerpt, imageUrl))
         }
         return output.distinctBy { it.link }.take(60) to code
     } finally { connection.disconnect() }
@@ -688,13 +691,18 @@ private fun fetchArticleText(address: String): String {
 
 private fun extractNewsImage(html: String): String {
     val patterns = listOf(
-        Regex("""(?is)<img[^>]+(?:src|data-src)=["']([^"']+)["']"""),
+        Regex("""(?is)<img[^>]+(?:src|data-src|data-lazy-src|data-original)=["']([^"']+)["']"""),
+        Regex("""(?is)<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']"""),
+        Regex("""(?is)<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']"""),
+        Regex("""(?is)<source[^>]+srcset=["']([^"']+)["']"""),
         Regex("""(?is)<media:thumbnail[^>]+url=["']([^"']+)["']"""),
         Regex("""(?is)<media:content[^>]+url=["']([^"']+)["']""")
     )
     for (pattern in patterns) {
-        val candidate = pattern.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        val candidate = pattern.find(html)?.groupValues?.getOrNull(1)?.trim()
+            ?.substringBefore(',')?.substringBefore(' ')?.replace("&amp;", "&").orEmpty()
         if (candidate.startsWith("https://") || candidate.startsWith("http://")) return candidate
+        if (candidate.startsWith("//")) return "https:$candidate"
     }
     return ""
 }
