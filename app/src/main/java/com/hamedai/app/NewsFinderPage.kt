@@ -36,7 +36,7 @@ internal fun NewsFinderPage() {
     var notes by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        PageHeader("خبر‌یاب","جست‌وجوی چندمنبعی و تولید خبر اختصاصی ابریشم پرس","🔎")
+        Text("🔎  خبر‌یاب", style=MaterialTheme.typography.headlineSmall, color=MaterialTheme.colorScheme.primary)\n        Text("جست‌وجوی چندمنبعی و تولید خبر اختصاصی ابریشم پرس", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(topic,{topic=it},Modifier.fillMaxWidth(),label={Text("موضوع خبر")},placeholder={Text("مثلاً: وضعیت پروژه‌های عمرانی لاهیجان")},minLines=2)
         OutlinedTextField(links,{links=it},Modifier.fillMaxWidth(),label={Text("لینک خبرها؛ هر لینک در یک خط")},minLines=3)
         Button(onClick={
@@ -118,7 +118,7 @@ private fun collectFinderSources(topic:String,rawLinks:String):List<FinderSource
         runCatching{readFinderPage(link)}.getOrNull()?.let{found.putIfAbsent(link,it.copy(url=link))}
     }
     return found.values.take(14).map { item ->
-        if(item.fullText.isNotBlank()||item.url.contains("news.google.com")) item else runCatching {
+        if(item.fullText.isNotBlank()) item else runCatching {
             val page=readFinderPage(item.url)
             item.copy(title=page.title.ifBlank{item.title},excerpt=listOf(item.excerpt,page.excerpt).filter{it.isNotBlank()}.distinct().joinToString("\n"),fullText=page.fullText)
         }.getOrDefault(item)
@@ -152,7 +152,7 @@ private fun readFinderPage(address:String):FinderSource{
         val desc=Regex("(?is)<meta[^>]+(?:name|property)=['\\\"](description|og:description)['\\\"][^>]+content=['\\\"](.*?)['\\\"]").find(html)?.groupValues?.getOrNull(2).orEmpty()
         val main=Regex("(?is)<(article|main)[^>]*>(.*?)</\\\\1>").find(html)?.groupValues?.getOrNull(2).orEmpty().ifBlank{html}
         val text=main.replace(Regex("(?is)<(script|style|nav|footer|header|aside)[^>]*>.*?</\\\\1>")," ").replace(Regex("(?s)<[^>]+>")," ")
-        return FinderSource(cleanFinder(Html.fromHtml(title,Html.FROM_HTML_MODE_COMPACT).toString()),c.url.toString(),"",cleanFinder(Html.fromHtml(desc,Html.FROM_HTML_MODE_COMPACT).toString()).take(1000),cleanFinder(Html.fromHtml(text,Html.FROM_HTML_MODE_COMPACT).toString()).take(6000))
+        return FinderSource(cleanFinder(Html.fromHtml(title,0).toString()),c.url.toString(),"",cleanFinder(Html.fromHtml(desc,Html.FROM_HTML_MODE_COMPACT).toString()).take(1000),cleanFinder(Html.fromHtml(text,Html.FROM_HTML_MODE_COMPACT).toString()).take(6000))
     }finally{c.disconnect()}
 }
 private fun cleanFinder(s:String)=s.replace(Regex("\\s+")," ").trim()
