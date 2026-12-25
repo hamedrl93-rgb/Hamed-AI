@@ -444,6 +444,9 @@ private fun NewsRoomPage() {
                         }
                         if (sendWithPhoto) {
                             Text("کپشن عکس: ${rewrittenText.codePointCount(0, rewrittenText.length)} از ۱۰۲۴ نویسه", style = MaterialTheme.typography.bodySmall, color = if (rewrittenText.codePointCount(0, rewrittenText.length) > 1024) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (rewrittenText.codePointCount(0, rewrittenText.length) > 1024) {
+                                Text("متن برای کپشن عکس طولانی است؛ گزینه «بدون عکس» را انتخاب کن تا متن کامل خبر ارسال شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
                         }
                         OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
                         if (alternativeHeadlines.isNotEmpty()) {
