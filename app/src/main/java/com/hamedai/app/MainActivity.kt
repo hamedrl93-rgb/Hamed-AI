@@ -48,6 +48,7 @@ private data class TelegramMessage(val dialogId: Long, val messageId: Long, val 
 
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
+private data class FinderNewsDraft(val headline: String, val lead: String, val body: String)
 private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "", val imageUrl: String = "")
 private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStatus: List<String>)
 
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HamedAiApp() {
     var page by remember { mutableStateOf(AppPage.HOME) }
+    var pendingFinderNews by remember { mutableStateOf<FinderNewsDraft?>(null) }
     val navItems = listOf(AppPage.MANAGEMENT, AppPage.REMINDERS, AppPage.AI, AppPage.HOME)
     val selected = when (page) {
         AppPage.AI_SETTINGS, AppPage.WEBSITE -> AppPage.MANAGEMENT
@@ -155,10 +157,16 @@ private fun HamedAiApp() {
                 )
                 AppPage.AI_SETTINGS -> AiSettingsPage(onBack = { page = AppPage.MANAGEMENT })
                 AppPage.WEBSITE -> WordPressSettingsPage()
-                AppPage.JOURNALISM -> JournalismPage()
+                AppPage.JOURNALISM -> JournalismPage(
+                    incomingNews = pendingFinderNews,
+                    onIncomingNewsApplied = { pendingFinderNews = null }
+                )
                 AppPage.IT -> ITToolsPage()
                 AppPage.NEWS -> NewsRoomPage()
-                AppPage.NEWS_FINDER -> NewsFinderPage()
+                AppPage.NEWS_FINDER -> NewsFinderPage(onTransfer = { headline, lead, body ->
+                    pendingFinderNews = FinderNewsDraft(headline, lead, body)
+                    page = AppPage.JOURNALISM
+                })
                 AppPage.INSTAGRAM -> InstagramStudioPage()
                 AppPage.DRUGS -> DrugFinderPage()
                 AppPage.TELEGRAM -> TelegramPage()
@@ -1159,7 +1167,10 @@ ${rawNotes}"""
 }
 
 @Composable
-private fun JournalismPage() {
+private fun JournalismPage(
+    incomingNews: FinderNewsDraft? = null,
+    onIncomingNewsApplied: () -> Unit = {}
+) {
     val context = LocalContext.current
     var headline by remember { mutableStateOf("") }
     var lead by remember { mutableStateOf("") }
@@ -1174,6 +1185,17 @@ private fun JournalismPage() {
     var sendingPhotoTelegram by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf<List<WpCategory>>(emptyList()) }
     var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    LaunchedEffect(incomingNews) {
+        incomingNews?.let { draft ->
+            headline = draft.headline
+            lead = draft.lead
+            bodyValue = TextFieldValue(draft.body)
+            showPreview = false
+            alternativeHeadlines = emptyList()
+            aiMessage = "خبر منتقل‌شده از خبر‌یاب آماده ویرایش است."
+            onIncomingNewsApplied()
+        }
+    }
     var categoryMessage by remember { mutableStateOf("برای دریافت دسته‌بندی‌ها، دکمه دریافت را بزن.") }
     var loadingCategories by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
