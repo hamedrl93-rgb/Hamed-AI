@@ -152,7 +152,7 @@ private fun readFinderPage(address:String):FinderSource{
         val desc=Regex("(?is)<meta[^>]+(?:name|property)=['\\\"](description|og:description)['\\\"][^>]+content=['\\\"](.*?)['\\\"]").find(html)?.groupValues?.getOrNull(2).orEmpty()
         val main=Regex("(?is)<(article|main)[^>]*>(.*?)</\\\\1>").find(html)?.groupValues?.getOrNull(2).orEmpty().ifBlank{html}
         val text=main.replace(Regex("(?is)<(script|style|nav|footer|header|aside)[^>]*>.*?</\\\\1>")," ").replace(Regex("(?s)<[^>]+>")," ")
-        return FinderSource(cleanFinder(Html.fromHtml(title,0).toString()),c.url.toString(),"",cleanFinder(Html.fromHtml(desc,Html.FROM_HTML_MODE_COMPACT).toString()).take(1000),cleanFinder(Html.fromHtml(text,Html.FROM_HTML_MODE_COMPACT).toString()).take(6000))
+        return FinderSource(cleanFinder(Html.fromHtml(title).toString()),c.url.toString(),"",cleanFinder(Html.fromHtml(desc,Html.FROM_HTML_MODE_COMPACT).toString()).take(1000),cleanFinder(Html.fromHtml(text,Html.FROM_HTML_MODE_COMPACT).toString()).take(6000))
     }finally{c.disconnect()}
 }
 private fun cleanFinder(s:String)=s.replace(Regex("\\s+")," ").trim()
