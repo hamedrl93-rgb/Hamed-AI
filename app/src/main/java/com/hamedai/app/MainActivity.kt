@@ -53,7 +53,7 @@ private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStat
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
-    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), INSTAGRAM("استودیوی اینستاگرام"), DRUGS("دارویاب هوشمند"), TELEGRAM("دستیار تلگرام")
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), NEWS_FINDER("خبر‌یاب"), INSTAGRAM("استودیوی اینستاگرام"), DRUGS("دارویاب هوشمند"), TELEGRAM("دستیار تلگرام")
 }
 
 class MainActivity : ComponentActivity() {
@@ -157,7 +157,7 @@ private fun HamedAiApp() {
                 AppPage.WEBSITE -> WordPressSettingsPage()
                 AppPage.JOURNALISM -> JournalismPage()
                 AppPage.IT -> ITToolsPage()
-                AppPage.NEWS -> NewsRoomPage()
+                AppPage.NEWS -> NewsRoomPage()\n                AppPage.NEWS_FINDER -> NewsFinderPage()
                 AppPage.INSTAGRAM -> InstagramStudioPage()
                 AppPage.DRUGS -> DrugFinderPage()
                 AppPage.TELEGRAM -> TelegramPage()
@@ -255,7 +255,7 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             Triple("ابزارهای کاربردی", "⚒", AppPage.IT),
             Triple("اخبار و رسانه", "▤", AppPage.JOURNALISM),
             Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM),
-            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),
+            Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),\n            Triple("خبر‌یاب", "🔎", AppPage.NEWS_FINDER),
             Triple("استودیوی اینستاگرام", "◎", AppPage.INSTAGRAM),
             Triple("دارویاب هوشمند", "💊", AppPage.DRUGS),
             Triple("دستیار تلگرام", "✉", AppPage.TELEGRAM)
