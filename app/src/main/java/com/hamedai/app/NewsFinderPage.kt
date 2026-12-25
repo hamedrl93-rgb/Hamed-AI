@@ -22,7 +22,7 @@ import java.net.URLEncoder
 private data class FinderSource(val title:String,val url:String,val publisher:String="",val excerpt:String="",val fullText:String="")
 
 @Composable
-internal fun NewsFinderPage() {
+internal fun NewsFinderPage(onTransfer: (String, String, String) -> Unit = { _, _, _ -> }) {
     val context= LocalContext.current
     val scope= rememberCoroutineScope()
     var topic by remember { mutableStateOf("") }
@@ -103,6 +103,7 @@ $facts"""
                     clip.setPrimaryClip(android.content.ClipData.newPlainText("خبر اختصاصی","$headline\n\n$lead\n\n$body"))
                     status="خبر کامل کپی شد."
                 },modifier=Modifier.fillMaxWidth()){Text("کپی خبر کامل")}
+                Button(onClick={onTransfer(headline,lead,body)},modifier=Modifier.fillMaxWidth()) { Text("انتقال به ابزار خبرنگاری") }
             } }
         }
         Text("پیش‌نویس هوش مصنوعی است؛ پیش از انتشار منابع و موارد نیازمند راستی‌آزمایی را بررسی کن.",style=MaterialTheme.typography.bodySmall)
