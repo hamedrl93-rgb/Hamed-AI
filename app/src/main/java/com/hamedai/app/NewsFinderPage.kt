@@ -48,9 +48,11 @@ internal fun NewsFinderPage() {
                     val gathered=withContext(Dispatchers.IO){collectFinderSources(topic.trim(),links)}
                     if(gathered.isEmpty()) throw IllegalStateException("منبع قابل استفاده‌ای پیدا نشد.")
                     sources=gathered
-                    val facts=gathered.mapIndexed { i,s ->
-                        "منبع ${i+1}: ${s.publisher}\nعنوان: ${s.title}\nلینک: ${s.url}\nخلاصه: ${s.excerpt}\nمتن: ${s.fullText.take(4500)}"
-                    }.joinToString("\n---\n")
+                    // The chat gateway accepts at most 12,000 characters per message.
+                    // Keep the source identity and a short evidence extract while staying well below that limit.
+                    val facts=gathered.take(10).mapIndexed { i,s ->
+                        "منبع ${i+1}: ${s.publisher}\nعنوان: ${s.title.take(220)}\nلینک: ${s.url}\nخلاصه: ${s.excerpt.take(350)}\nمتن: ${s.fullText.take(550)}"
+                    }.joinToString("\n---\n").take(8200)
                     val prompt="""تو دبیر ارشد تحریریه ابریشم پرس هستی. با تجمیع اطلاعات منابع زیر یک خبر اختصاصی و مستقل بنویس؛ نه خلاصه جداگانه منابع و نه بازنویسی یکی از آن‌ها.
 موضوع: ${topic.ifBlank { "بر پایه لینک‌های ارائه‌شده" }}
 - اطلاعات تکراری را ادغام و یک روایت خبری منسجم بساز.
@@ -63,7 +65,7 @@ internal fun NewsFinderPage() {
 منابع:
 $facts"""
                     status="اطلاعات جمع شد؛ در حال تدوین خبر اختصاصی..."
-                    val answer=withContext(Dispatchers.IO){requestCloudflarePrompt(context,prompt.take(23000))}
+                    val answer=withContext(Dispatchers.IO){requestCloudflarePrompt(context,prompt.take(10000))}
                     val jsonText=Regex("\\{[\\s\\S]*\\}").find(answer)?.value ?: throw IllegalStateException("پاسخ مدل قالب JSON نداشت.")
                     val result=JSONObject(jsonText)
                     headline=result.optString("headline").trim()
