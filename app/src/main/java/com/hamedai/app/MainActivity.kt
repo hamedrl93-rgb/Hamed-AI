@@ -48,12 +48,13 @@ private data class TelegramMessage(val dialogId: Long, val messageId: Long, val 
 
 private data class Reminder(val id: Long, val title: String, val dateTime: String, val triggerAtMillis: Long, val completed: Boolean = false)
 private data class WpCategory(val id: Int, val name: String)
+private data class FinderNewsDraft(val headline: String, val lead: String, val body: String)
 private data class NewsArticle(val title: String, val link: String, val source: String, val published: String, val category: String, val summary: String = "", val imageUrl: String = "")
 private data class NewsFetchResult(val articles: List<NewsArticle>, val feedStatus: List<String>)
 
 private enum class AppPage(val title: String) {
     HOME("خانه"), AI("دستیار هوشمند"), REMINDERS("یادآوری‌ها"), MANAGEMENT("مدیریت"),
-    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), INSTAGRAM("استودیوی اینستاگرام"), DRUGS("دارویاب هوشمند"), TELEGRAM("دستیار تلگرام")
+    AI_SETTINGS("تنظیمات هوش مصنوعی"), WEBSITE("مدیریت سایت"), JOURNALISM("ابزار خبرنگاری"), IT("ابزار فناوری اطلاعات"), NEWS("اتاق خبر ابریشم پرس"), NEWS_FINDER("خبر‌یاب"), INSTAGRAM("استودیوی اینستاگرام"), DRUGS("دارویاب هوشمند"), TELEGRAM("دستیار تلگرام")
 }
 
 class MainActivity : ComponentActivity() {
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HamedAiApp() {
     var page by remember { mutableStateOf(AppPage.HOME) }
+    var pendingFinderNews by remember { mutableStateOf<FinderNewsDraft?>(null) }
     val navItems = listOf(AppPage.MANAGEMENT, AppPage.REMINDERS, AppPage.AI, AppPage.HOME)
     val selected = when (page) {
         AppPage.AI_SETTINGS, AppPage.WEBSITE -> AppPage.MANAGEMENT
@@ -155,9 +157,16 @@ private fun HamedAiApp() {
                 )
                 AppPage.AI_SETTINGS -> AiSettingsPage(onBack = { page = AppPage.MANAGEMENT })
                 AppPage.WEBSITE -> WordPressSettingsPage()
-                AppPage.JOURNALISM -> JournalismPage()
+                AppPage.JOURNALISM -> JournalismPage(
+                    incomingNews = pendingFinderNews,
+                    onIncomingNewsApplied = { pendingFinderNews = null }
+                )
                 AppPage.IT -> ITToolsPage()
                 AppPage.NEWS -> NewsRoomPage()
+                AppPage.NEWS_FINDER -> NewsFinderPage(onTransfer = { headline, lead, body ->
+                    pendingFinderNews = FinderNewsDraft(headline, lead, body)
+                    page = AppPage.JOURNALISM
+                })
                 AppPage.INSTAGRAM -> InstagramStudioPage()
                 AppPage.DRUGS -> DrugFinderPage()
                 AppPage.TELEGRAM -> TelegramPage()
@@ -256,6 +265,7 @@ private fun HomePage(onOpen: (AppPage) -> Unit) {
             Triple("اخبار و رسانه", "▤", AppPage.JOURNALISM),
             Triple("ابزار خبرنگاری", "✎", AppPage.JOURNALISM),
             Triple("اتاق خبر ابریشم پرس", "📰", AppPage.NEWS),
+            Triple("خبر‌یاب", "🔎", AppPage.NEWS_FINDER),
             Triple("استودیوی اینستاگرام", "◎", AppPage.INSTAGRAM),
             Triple("دارویاب هوشمند", "💊", AppPage.DRUGS),
             Triple("دستیار تلگرام", "✉", AppPage.TELEGRAM)
@@ -308,10 +318,19 @@ private fun NewsRoomPage() {
     var rewriteMessage by remember { mutableStateOf("") }
     var sendingTelegram by remember { mutableStateOf(false) }
     var sendWithPhoto by remember { mutableStateOf(false) }
+    var rawFormMode by remember { mutableStateOf(false) }
     val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی", "سیاسی", "بین‌الملل")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader("اتاق خبر ابریشم پرس", "سه مسیر مستقل برای رصد اخبار گیلان، ایران و رسانه‌های بین‌المللی", "📰")
+        OutlinedButton(onClick = {
+            rawFormMode = true
+            rewriteArticle = NewsArticle(title = "فرم خام", link = "", source = "متن دستی", published = "", category = "")
+            rewrittenText = ""
+            alternativeHeadlines = emptyList()
+            rewriteMessage = "متن دلخواهت را در کادر وارد کن؛ سپس می‌توانی آن را بدون عکس در کانال منتشر کنی."
+            sendWithPhoto = false
+        }, modifier = Modifier.fillMaxWidth()) { Text("فرم خام؛ نگارش دستی مطلب") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("گیلان", "ایران", "بین‌الملل").forEach { source ->
                 FilterChip(
@@ -401,7 +420,7 @@ private fun NewsRoomPage() {
                     Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
-                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = ""; sendWithPhoto = article.imageUrl.isNotBlank() }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
+                        Button(onClick = { rawFormMode = false; rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = ""; sendWithPhoto = article.imageUrl.isNotBlank() }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
                     }
                 }
             }
@@ -423,7 +442,7 @@ private fun NewsRoomPage() {
     if (articleForRewrite != null) {
         AlertDialog(
             onDismissRequest = { if (!rewriting) rewriteArticle = null },
-            title = { Text("بازنویسی برای ابریشم پرس") },
+            title = { Text(if (rawFormMode) "فرم خام؛ نگارش دستی" else "بازنویسی برای ابریشم پرس") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(articleForRewrite.title, style = MaterialTheme.typography.titleSmall)
@@ -435,8 +454,9 @@ private fun NewsRoomPage() {
                             contentScale = ContentScale.Crop
                         )
                     }
-                    if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
+                    if (rewrittenText.isBlank() && !rawFormMode) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
                     else {
+                        if (rawFormMode) Text("متن دلخواه را در کادر زیر وارد کن.", style = MaterialTheme.typography.bodySmall)
                         Text("نحوه انتشار در کانال تلگرام", style = MaterialTheme.typography.labelLarge)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = sendWithPhoto, onClick = { sendWithPhoto = true }, enabled = articleForRewrite.imageUrl.isNotBlank(), label = { Text("با عکس") })
@@ -448,7 +468,7 @@ private fun NewsRoomPage() {
                                 Text("متن برای کپشن عکس طولانی است؛ گزینه «بدون عکس» را انتخاب کن تا متن کامل خبر ارسال شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
+                        OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text(if (rawFormMode) "متن خام؛ اینجا بنویس یا جای‌گذاری کن" else "متن آماده انتشار؛ قابل ویرایش") })
                         if (alternativeHeadlines.isNotEmpty()) {
                             Text("تیترهای جایگزین؛ برای انتخاب لمس کن", style = MaterialTheme.typography.labelMedium)
                             alternativeHeadlines.forEach { option ->
@@ -463,14 +483,14 @@ private fun NewsRoomPage() {
                 }
             },
             confirmButton = {
-                if (rewrittenText.isNotBlank()) {
+                if (rewrittenText.isNotBlank() || rawFormMode) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = {
+                        TextButton(enabled = rewrittenText.isNotBlank(), onClick = {
                             val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clip.setPrimaryClip(ClipData.newPlainText("خبر ابریشم پرس", rewrittenText))
                             rewriteMessage = "متن خبر کپی شد."
                         }) { Text("کپی متن") }
-                        Button(enabled = !sendingTelegram && (!sendWithPhoto || (articleForRewrite.imageUrl.isNotBlank() && rewrittenText.codePointCount(0, rewrittenText.length) <= 1024)), onClick = {
+                        Button(enabled = rewrittenText.isNotBlank() && !sendingTelegram && (!sendWithPhoto || (articleForRewrite.imageUrl.isNotBlank() && rewrittenText.codePointCount(0, rewrittenText.length) <= 1024)), onClick = {
                             scope.launch {
                                 sendingTelegram = true
                                 rewriteMessage = if (sendWithPhoto) "در حال ارسال خبر همراه عکس به کانال ابریشم پرس..." else "در حال ارسال متن خبر به کانال ابریشم پرس..."
@@ -499,23 +519,34 @@ private fun NewsRoomPage() {
                                 "متن کامل صفحه اصلی: ${fullArticle.ifBlank { "دریافت متن کامل ممکن نشد؛ فقط اطلاعات بالا در دسترس است." }}",
                                 "نشانی صفحه برای بررسی: ${articleForRewrite.link}"
                             ).joinToString("\n")
-                            val translationInstruction = if (articleForRewrite.source.startsWith("بین‌الملل:")) """
-این مطلب از یک رسانه بین‌المللی و به زبان انگلیسی است. وظیفه تو ترجمه دقیق اطلاعات و تنظیم مستقل خبر برای انتشار در ابریشم پرس است:
-- عنوان، خلاصه و اطلاعات مهم متن انگلیسی را به فارسی معیار و روان برگردان؛ سپس با ساختار و بیان مستقل خبری تنظیم کن. از ترجمه کامل و کلمه‌به‌کلمه متن دارای حق نشر خودداری کن.
-- خبر نهایی را در ۲ تا ۴ پاراگراف و با حفظ مهم‌ترین واقعیت‌ها، زمینه ضروری و جزئیات خبری بنویس؛ متن کوتاه RSS را به‌عنوان متن کامل جا نزن.
-- نام‌ها، سمت‌ها، تاریخ‌ها، اعداد، درصدها، واحدها، ارزها، مکان‌ها و نقل‌قول‌ها را دقیق حفظ کن. نام اشخاص و نهادها را درست به فارسی برگردان و در صورت ابهام، شکل اصلی را حفظ کن.
-- ادعاها، تحلیل‌ها و مواضع منتسب به مقام‌ها یا طرف‌های درگیر را به گوینده نسبت بده؛ آن‌ها را به‌عنوان واقعیت مستقل یا موضع ابریشم پرس ننویس.
-- هیچ واقعیت، علت، پیامد، سابقه یا تحلیل تازه‌ای اضافه نکن. اگر متن کامل در دسترس نیست، فقط بر اساس تیتر و خلاصه موجود بنویس و محدودیت اطلاعات را در پیام وضعیت اعلام کن.
-- خروجی نهایی باید فارسی و دقیقاً در همان قالب JSON تعیین‌شده باشد.
+                            val isInternationalNews = articleForRewrite.source.startsWith("بین‌الملل:")
+                            val isIranNews = selectedSource == "ایران"
+                            val isConciseNews = isInternationalNews || isIranNews
+                            val translationInstruction = if (isInternationalNews) """
+این مطلب از یک رسانه بین‌المللی و به زبان انگلیسی است. آن را به فارسی معیار ترجمه و به‌صورت یک خلاصه خبری مستقل و حرفه‌ای برای ابریشم پرس تنظیم کن:
+- فقط اصل رویداد و ۳ تا ۵ نکته مهم و مرتبط را در ۲ تا ۳ پاراگراف کوتاه بیاور؛ هدف خلاصه‌سازی است، نه ترجمه کامل یا بازنویسی مفصل.
+- نام اشخاص و نهادها، سمت‌ها، تاریخ‌ها، اعداد، درصدها، واحدها، ارزها، مکان‌ها و نقل‌قول‌های ضروری را دقیق حفظ کن. در صورت ابهام در نام، شکل اصلی را حفظ کن.
+- ادعاها، تحلیل‌ها و مواضع را به گوینده نسبت بده و آن‌ها را واقعیت مستقل جلوه نده.
+- جزئیات فرعی، تکرارها و زمینه غیرضروری را حذف کن؛ هیچ واقعیت، علت، پیامد یا تحلیل تازه‌ای اضافه نکن.
+- اگر متن کامل در دسترس نیست، فقط بر اساس تیتر و خلاصه موجود بنویس و محدودیت اطلاعات را در پیام وضعیت اعلام کن.
+- خروجی نهایی فارسی و دقیقاً در قالب JSON تعیین‌شده باشد.
+""" else if (isIranNews) """
+این خبر از بخش اخبار ایران است. آن را به شکل خلاصه خبری حرفه‌ای و مستقل برای ابریشم پرس تنظیم کن:
+- فقط اصل رویداد و ۳ تا ۵ نکته مهم و مرتبط را در ۲ تا ۳ پاراگراف کوتاه بیاور؛ از بازنویسی مفصل متن منبع خودداری کن.
+- نام اشخاص، سمت‌ها، نهادها، تاریخ‌ها، اعداد، آمار، مکان‌ها و نقل‌قول‌های مهم را دقیق و بدون تغییر حفظ کن.
+- جزئیات فرعی، تکرارها و زمینه غیرضروری را حذف کن؛ هیچ واقعیت، علت، پیامد یا تحلیل تازه‌ای اضافه نکن.
+- ادعاها و مواضع را به گوینده نسبت بده و ابهام‌های منبع را به ادعای قطعی تبدیل نکن.
+- اگر متن کامل در دسترس نیست، فقط بر اساس اطلاعات موجود بنویس و خبر را با حدس طولانی نکن.
+- خروجی نهایی دقیقاً در قالب JSON تعیین‌شده باشد.
 """ else ""
                             val prompt = """$translationInstruction
 تو دبیر ارشد تحریریه یک خبرگزاری حرفه‌ای و مسئول آماده‌سازی خبر برای ابریشم پرس هستی. ابتدا تمام اطلاعات منبع را بخوان و خبر را بر اساس ارزش خبری و هرم وارونه تنظیم کن.
 
 قالب خروجی فقط یک JSON معتبر و بدون Markdown باشد:
-{"headline":"تیتر اصلی","alternatives":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"body":"متن کامل خبر در ۲ تا ۴ پاراگراف"}
+{"headline":"تیتر اصلی","alternatives":["تیتر رسمی","تیتر رسانه‌ای","تیتر کوتاه"],"body":"${if (isConciseNews) "خلاصه خبری در ۲ تا ۳ پاراگراف کوتاه" else "متن کامل خبر در ۲ تا ۴ پاراگراف"}"}
 - سه تیتر جایگزین باید واقعاً از نظر زاویه و ساختار متفاوت باشند، اما همگی دقیق و وفادار به منبع بمانند.
-- بدنه خبر را در ۲ تا ۴ پاراگراف منسجم و روان تنظیم کن؛ اگر منبع کوتاه است کوتاه‌تر بنویس و اطلاعات مستند را کامل پوشش بده.
-- متن باید یک بازنویسی خبری کامل و قابل انتشار باشد، نه صرفاً تکرار تیتر یا خلاصه‌ای یک‌جمله‌ای.
+- ${if (isConciseNews) "خلاصه را در ۲ تا ۳ پاراگراف کوتاه و با تمرکز بر اصل رویداد و ۳ تا ۵ نکته مهم تنظیم کن؛ جزئیات فرعی و تکرارها را حذف کن." else "بدنه خبر را در ۲ تا ۴ پاراگراف منسجم و روان تنظیم کن؛ اگر منبع کوتاه است کوتاه‌تر بنویس و اطلاعات مستند را کامل پوشش بده."} 
+- ${if (isConciseNews) "متن باید خلاصه‌ای دقیق، مستقل و قابل انتشار باشد؛ نه ترجمه کامل یا بازنویسی مفصل." else "متن باید یک بازنویسی خبری کامل و قابل انتشار باشد، نه صرفاً تکرار تیتر یا خلاصه‌ای یک‌جمله‌ای."} 
 - نام رسانه، ناشر، منبع، نشانی اینترنتی یا عبارت انتسابی را در متن نهایی خبر نیاور؛ اطلاعات منبع فقط برای بررسی صحت خبر است.
 
 اصول حرفه‌ای تحریریه:
@@ -524,7 +555,7 @@ private fun NewsRoomPage() {
 - تیتر را عیناً در پاراگراف اول تکرار نکن. پاراگراف نخست باید اصل رویداد را با اطلاعات اصلی توضیح دهد.
 - جمله‌ها طبیعی، خوش‌خوان و متنوع باشند. از تکرار یک واقعیت در چند جمله، عبارت‌های کلیشه‌ای و شروع‌های تکراری مانند «در این راستا» و «گفتنی است» پرهیز کن.
 - نام اشخاص، عنوان و سمت، نام شهر و مکان، تاریخ، ساعت، آمار، واحدها و نقل‌قول‌ها را دقیقاً مطابق منبع حفظ کن. اعداد را تغییر نده و جزئیات مهم را در خلاصه‌سازی حذف نکن.
-- اگر منبع چند نکته مهم دارد، آن‌ها را در متن پوشش بده؛ خلاصه‌سازی نباید باعث حذف بخش اصلی خبر یا استثناها و شروط اعلام‌شده شود.
+- اگر منبع چند نکته مهم دارد، مهم‌ترین آن‌ها و شروط مؤثر را حفظ کن؛ در حالت خلاصه‌سازی از جزئیات فرعی صرف‌نظر کن، اما اصل خبر یا استثناهای تعیین‌کننده را حذف نکن.
 - هیچ علت، انگیزه، پیامد، تحلیل، سابقه، آمار، نقل‌قول یا اطلاعات زمینه‌ای را که در منبع نیامده اضافه نکن. از دانش عمومی برای کامل‌کردن خبر استفاده نکن.
 - اگر داده‌ها ناقص یا مبهم‌اند، همان بخش را با احتیاط و بدون حدس بنویس؛ ابهام را به ادعای قطعی تبدیل نکن.
 - اگر فقط تیتر یا خلاصه کوتاه در دسترس است، به همان میزان اطلاعات وفادار بمان؛ متن را با جمله‌های بی‌اطلاعات و ساختگی طولانی نکن.
@@ -1157,7 +1188,10 @@ ${rawNotes}"""
 }
 
 @Composable
-private fun JournalismPage() {
+private fun JournalismPage(
+    incomingNews: FinderNewsDraft? = null,
+    onIncomingNewsApplied: () -> Unit = {}
+) {
     val context = LocalContext.current
     var headline by remember { mutableStateOf("") }
     var lead by remember { mutableStateOf("") }
@@ -1172,6 +1206,17 @@ private fun JournalismPage() {
     var sendingPhotoTelegram by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf<List<WpCategory>>(emptyList()) }
     var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    LaunchedEffect(incomingNews) {
+        incomingNews?.let { draft ->
+            headline = draft.headline
+            lead = draft.lead
+            bodyValue = TextFieldValue(draft.body)
+            showPreview = false
+            alternativeHeadlines = emptyList()
+            aiMessage = "خبر منتقل‌شده از خبر‌یاب آماده ویرایش است."
+            onIncomingNewsApplied()
+        }
+    }
     var categoryMessage by remember { mutableStateOf("برای دریافت دسته‌بندی‌ها، دکمه دریافت را بزن.") }
     var loadingCategories by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
