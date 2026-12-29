@@ -318,10 +318,19 @@ private fun NewsRoomPage() {
     var rewriteMessage by remember { mutableStateOf("") }
     var sendingTelegram by remember { mutableStateOf(false) }
     var sendWithPhoto by remember { mutableStateOf(false) }
+    var rawFormMode by remember { mutableStateOf(false) }
     val categories = listOf("همه", "مدیریتی", "استانی", "اجتماعی", "فرهنگی", "ورزشی", "حوادث", "اقتصادی", "سیاسی", "بین‌الملل")
     val visible = articles.filter { selectedCategory == "همه" || it.category == selectedCategory }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader("اتاق خبر ابریشم پرس", "سه مسیر مستقل برای رصد اخبار گیلان، ایران و رسانه‌های بین‌المللی", "📰")
+        OutlinedButton(onClick = {
+            rawFormMode = true
+            rewriteArticle = NewsArticle(title = "فرم خام", link = "", source = "متن دستی", published = "", category = "")
+            rewrittenText = ""
+            alternativeHeadlines = emptyList()
+            rewriteMessage = "متن دلخواهت را در کادر وارد کن؛ سپس می‌توانی آن را بدون عکس در کانال منتشر کنی."
+            sendWithPhoto = false
+        }, modifier = Modifier.fillMaxWidth()) { Text("فرم خام؛ نگارش دستی مطلب") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("گیلان", "ایران", "بین‌الملل").forEach { source ->
                 FilterChip(
@@ -411,7 +420,7 @@ private fun NewsRoomPage() {
                     Text(article.published, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) } catch (_: Exception) { message = "باز کردن لینک خبر ممکن نشد." } }, modifier = Modifier.weight(1f)) { Text("مشاهده منبع ↗") }
-                        Button(onClick = { rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = ""; sendWithPhoto = article.imageUrl.isNotBlank() }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
+                        Button(onClick = { rawFormMode = false; rewriteArticle = article; rewrittenText = ""; alternativeHeadlines = emptyList(); rewriteMessage = ""; sendWithPhoto = article.imageUrl.isNotBlank() }, modifier = Modifier.weight(1f)) { Text(if (article.source.startsWith("بین‌الملل:")) "ترجمه و تنظیم برای ابریشم پرس" else "بازنویسی برای ابریشم پرس") }
                     }
                 }
             }
@@ -433,7 +442,7 @@ private fun NewsRoomPage() {
     if (articleForRewrite != null) {
         AlertDialog(
             onDismissRequest = { if (!rewriting) rewriteArticle = null },
-            title = { Text("بازنویسی برای ابریشم پرس") },
+            title = { Text(if (rawFormMode) "فرم خام؛ نگارش دستی" else "بازنویسی برای ابریشم پرس") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(articleForRewrite.title, style = MaterialTheme.typography.titleSmall)
@@ -445,8 +454,9 @@ private fun NewsRoomPage() {
                             contentScale = ContentScale.Crop
                         )
                     }
-                    if (rewrittenText.isBlank()) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
+                    if (rewrittenText.isBlank() && !rawFormMode) Text(rewriteMessage.ifBlank { "متن خبر با هوش مصنوعی بازنویسی می‌شود." }, style = MaterialTheme.typography.bodySmall)
                     else {
+                        if (rawFormMode) Text("متن دلخواه را در کادر زیر وارد کن.", style = MaterialTheme.typography.bodySmall)
                         Text("نحوه انتشار در کانال تلگرام", style = MaterialTheme.typography.labelLarge)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = sendWithPhoto, onClick = { sendWithPhoto = true }, enabled = articleForRewrite.imageUrl.isNotBlank(), label = { Text("با عکس") })
@@ -458,7 +468,7 @@ private fun NewsRoomPage() {
                                 Text("متن برای کپشن عکس طولانی است؛ گزینه «بدون عکس» را انتخاب کن تا متن کامل خبر ارسال شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text("متن آماده انتشار؛ قابل ویرایش") })
+                        OutlinedTextField(value = rewrittenText, onValueChange = { rewrittenText = it }, modifier = Modifier.fillMaxWidth(), minLines = 8, maxLines = 16, label = { Text(if (rawFormMode) "متن خام؛ اینجا بنویس یا جای‌گذاری کن" else "متن آماده انتشار؛ قابل ویرایش") })
                         if (alternativeHeadlines.isNotEmpty()) {
                             Text("تیترهای جایگزین؛ برای انتخاب لمس کن", style = MaterialTheme.typography.labelMedium)
                             alternativeHeadlines.forEach { option ->
@@ -473,14 +483,14 @@ private fun NewsRoomPage() {
                 }
             },
             confirmButton = {
-                if (rewrittenText.isNotBlank()) {
+                if (rewrittenText.isNotBlank() || rawFormMode) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = {
+                        TextButton(enabled = rewrittenText.isNotBlank(), onClick = {
                             val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clip.setPrimaryClip(ClipData.newPlainText("خبر ابریشم پرس", rewrittenText))
                             rewriteMessage = "متن خبر کپی شد."
                         }) { Text("کپی متن") }
-                        Button(enabled = !sendingTelegram && (!sendWithPhoto || (articleForRewrite.imageUrl.isNotBlank() && rewrittenText.codePointCount(0, rewrittenText.length) <= 1024)), onClick = {
+                        Button(enabled = rewrittenText.isNotBlank() && !sendingTelegram && (!sendWithPhoto || (articleForRewrite.imageUrl.isNotBlank() && rewrittenText.codePointCount(0, rewrittenText.length) <= 1024)), onClick = {
                             scope.launch {
                                 sendingTelegram = true
                                 rewriteMessage = if (sendWithPhoto) "در حال ارسال خبر همراه عکس به کانال ابریشم پرس..." else "در حال ارسال متن خبر به کانال ابریشم پرس..."
