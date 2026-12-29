@@ -343,8 +343,8 @@ private fun NewsRoomPage() {
         }
         Text(
             when (selectedSource) {
-                "ایران" -> "منابع: خبرگزاری مهر و اصلاحات نیوز"
-                "بین‌الملل" -> "منابع: Bloomberg، The New York Times، CNN، BBC و Al Jazeera؛ فقط خبرهای مرتبط با ایران"
+                "ایران" -> "منابع: خبرگزاری مهر، اصلاحات نیوز و جهان نیوز"
+                "بین‌الملل" -> "منابع: Bloomberg، The New York Times، CNN، BBC، Al Jazeera، The Guardian، DW، France 24، Sky News، NPR، واشنگتن‌پست، وال‌استریت‌ژورنال و جست‌وجوی موضوعی رویترز و AP؛ با تمرکز بر ایران و تنگه هرمز"
                 else -> "خبر فارسی گیلان؛ گردآوری خبرهای رسانه‌های محلی و رسمی استان"
             },
             style = MaterialTheme.typography.bodySmall,
@@ -354,8 +354,8 @@ private fun NewsRoomPage() {
             scope.launch {
                 loading = true
                 message = when (selectedSource) {
-                    "ایران" -> "در حال دریافت اخبار ایران از مهر و اصلاحات نیوز..."
-                    "بین‌الملل" -> "در حال بررسی رسانه‌های بین‌المللی و استخراج خبرهای مرتبط با ایران..."
+                    "ایران" -> "در حال دریافت اخبار ایران از مهر، اصلاحات نیوز و جهان نیوز..."
+                    "بین‌الملل" -> "در حال بررسی منابع خارجی و فیدهای موضوعی ایران و تنگه هرمز..."
                     else -> "در حال دریافت خبرهای رسمی و محلی گیلان..."
                 }
                 try {
@@ -435,7 +435,7 @@ private fun NewsRoomPage() {
                 repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Text(when (selectedSource) { "ایران" -> "خبرهای این بخش از RSS خبرگزاری مهر و اصلاحات نیوز دریافت می‌شوند. لینک خبر اصلی برای بررسی و بازنویسی حفظ می‌شود."; "بین‌الملل" -> "فقط مطالبی نمایش داده می‌شوند که تیتر یا خلاصه آن‌ها به‌طور مشخص به ایران، ایرانیان، تهران، خلیج فارس یا تنگه هرمز اشاره کند. هنگام بازنویسی، خبر به فارسی ترجمه و در قالب خبری ابریشم پرس تنظیم می‌شود."; else -> "خبرهای گیلان از صفحه اختصاصی استان در خبر فارسی دریافت می‌شوند؛ لینک هر خبر برای مراجعه به ناشر اصلی حفظ می‌شود." },
+        Text(when (selectedSource) { "ایران" -> "خبرهای این بخش از مهر، اصلاحات نیوز و جهان نیوز دریافت می‌شوند. لینک مطلب اصلی برای بررسی و بازنویسی حفظ می‌شود."; "بین‌الملل" -> "پوشش رسانه‌های بین‌المللی با تمرکز ویژه بر ایران، تهران، خلیج فارس و تنگه هرمز؛ فیدهای موضوعی ایران و هرمز و مطالب رویترز و آسوشیتدپرس نیز بررسی می‌شوند. هنگام بازنویسی، خبر به فارسی ترجمه و در قالب خبری ابریشم پرس تنظیم می‌شود."; else -> "خبرهای گیلان از صفحه اختصاصی استان در خبر فارسی دریافت می‌شوند؛ لینک هر خبر برای مراجعه به ناشر اصلی حفظ می‌شود." },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val articleForRewrite = rewriteArticle
@@ -825,6 +825,7 @@ private fun fetchRssSources(
                 var published = ""
                 var summary = ""
                 var imageUrl = ""
+                var itemSource = ""
                 while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     when (event) {
                         org.xmlpull.v1.XmlPullParser.START_TAG -> {
@@ -832,9 +833,10 @@ private fun fetchRssSources(
                             when (tag) {
                                 "item", "entry" -> {
                                     insideEntry = true
-                                    title = ""; link = ""; published = ""; summary = ""; imageUrl = ""
+                                    title = ""; link = ""; published = ""; summary = ""; imageUrl = ""; itemSource = ""
                                 }
                                 "title" -> if (insideEntry) title = parser.nextText().trim()
+                                "source" -> if (insideEntry) itemSource = parser.nextText().trim()
                                 "link" -> if (insideEntry) {
                                     val href = parser.getAttributeValue(null, "href")
                                     val rel = parser.getAttributeValue(null, "rel") ?: ""
@@ -874,7 +876,8 @@ private fun fetchRssSources(
                                 if (title.isNotBlank() && link.startsWith("http")) {
                                     val searchable = "$title $summary"
                                     if (!internationalIranOnly || iranKeywords.containsMatchIn(searchable)) {
-                                        val sourceLabel = if (internationalIranOnly) "بین‌الملل: $sourceName" else "ایران: $sourceName"
+                                        val actualSource = itemSource.ifBlank { sourceName }
+                                        val sourceLabel = if (internationalIranOnly) "بین‌الملل: $actualSource" else "ایران: $actualSource"
                                         results.add(
                                             NewsArticle(
                                                 title = title,
@@ -903,7 +906,7 @@ private fun fetchRssSources(
             connection?.disconnect()
         }
     }
-    val unique = results.distinctBy { it.link }.sortedByDescending { it.published }.take(40)
+    val unique = results.distinctBy { it.title.trim().lowercase() }.sortedByDescending { it.published }.take(60)
     return NewsFetchResult(unique, statuses)
 }
 
@@ -912,7 +915,9 @@ private fun fetchIranNewsRss(): NewsFetchResult = fetchRssSources(
         "خبرگزاری مهر" to "https://www.mehrnews.com/rss",
         // هر دو فید زیر در صفحه رسمی RSS اصلاحات نیوز معرفی شده‌اند.
         "اصلاحات نیوز" to "https://eslahatnews.com/fa/rss/allnews",
-        "اصلاحات نیوز (صفحه نخست)" to "https://eslahatnews.com/fa/rss/1"
+        "اصلاحات نیوز (صفحه نخست)" to "https://eslahatnews.com/fa/rss/1",
+        // فید جست‌وجوی محدود به دامنه جهان‌نیوز برای دریافت مطالب همین رسانه.
+        "Google News - جهان نیوز" to "https://news.google.com/rss/search?q=site%3Ajahannews.com&hl=fa&gl=IR&ceid=IR%3Afa"
     ),
     internationalIranOnly = false
 )
@@ -924,7 +929,20 @@ private fun fetchInternationalIranNewsRss(): NewsFetchResult = fetchRssSources(
         "The New York Times - Middle East" to "https://rss.nytimes.com/services/xml/rss/nyt/MiddleEast.xml",
         "CNN - World" to "https://rss.cnn.com/rss/edition_world.rss",
         "BBC - World" to "https://feeds.bbci.co.uk/news/world/rss.xml",
-        "Al Jazeera" to "https://www.aljazeera.com/xml/rss/all.xml"
+        "Al Jazeera" to "https://www.aljazeera.com/xml/rss/all.xml",
+        "The Guardian - World" to "https://www.theguardian.com/world/rss",
+        "Deutsche Welle - English" to "https://rss.dw.com/xml/rss-en-all",
+        "France 24 - English" to "https://www.france24.com/en/rss",
+        "Sky News - World" to "https://feeds.skynews.com/feeds/rss/world.xml",
+        "NPR - World" to "https://feeds.npr.org/1004/rss.xml",
+        "The Washington Post - World" to "https://feeds.washingtonpost.com/rss/world",
+        "The Wall Street Journal - World" to "https://feeds.content.dowjones.io/public/rss/RSSWorldNews",
+        // فیدهای موضوعی برای افزایش پوشش خبرهای ایران و تنگه هرمز.
+        "Google News - Iran" to "https://news.google.com/rss/search?q=Iran+OR+Iranian+OR+Tehran&hl=en-US&gl=US&ceid=US:en",
+        "Google News - Strait of Hormuz" to "https://news.google.com/rss/search?q=%22Strait+of+Hormuz%22+OR+Hormuz+OR+%22Persian+Gulf%22&hl=en-US&gl=US&ceid=US:en",
+        // رویترز و آسوشیتدپرس فید عمومی پایداری ندارند؛ این جست‌وجوها فقط دامنه خودشان را هدف می‌گیرند.
+        "Google News - Reuters" to "https://news.google.com/rss/search?q=site%3Areuters.com+Iran+OR+Hormuz&hl=en-US&gl=US&ceid=US:en",
+        "Google News - Associated Press" to "https://news.google.com/rss/search?q=site%3Aapnews.com+Iran+OR+Hormuz&hl=en-US&gl=US&ceid=US:en"
     ),
     internationalIranOnly = true
 )
